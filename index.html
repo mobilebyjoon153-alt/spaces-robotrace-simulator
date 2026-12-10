@@ -1,0 +1,2877 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPACE-S 18CH All-Japan Robotrace Simulator (3D/2D Physics + 2-Run Auto-Map)</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f1626;
+      --panel2: #151f33;
+      --border: #24324d;
+      --text: #e6eefc;
+      --muted: #8ea1c2;
+      --accent: #38bdf8;
+      --accent2: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+    .app { max-width: 1580px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+    /* Header */
+    .topbar {
+      background: linear-gradient(135deg, #0f172a, #111c33);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand h1 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .badge.green { background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.35); }
+    .badge.amber { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35); }
+    .brand p { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
+
+    .kpi-strip { display: flex; gap: 8px; flex-wrap: wrap; }
+    .kpi {
+      background: rgba(7, 11, 20, 0.75); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 11px; min-width: 96px; text-align: center;
+    }
+    .kpi .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi .v { font-size: 15px; font-weight: 700; font-family: 'Consolas', monospace; margin-top: 1px; }
+
+    /* Toolbar */
+    .toolbar {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button, select, label.btn-file {
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      padding: 7px 11px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    button:hover, label.btn-file:hover { border-color: var(--accent); background: #1c2942; }
+    button:active { transform: scale(0.97); }
+    button.primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+    button.emerald { background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399; color: #fff; }
+    button.amber { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.55); color: #fcd34d; }
+    button.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    button.active-tab { background: var(--accent); color: #04101d; border-color: #7dd3fc; }
+
+    /* Main Grid */
+    .main-grid { display: grid; grid-template-columns: 1fr 410px; gap: 10px; align-items: start; }
+    @media (max-width: 1180px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      border-bottom: 1px solid rgba(36, 50, 77, 0.7); padding-bottom: 8px;
+    }
+    .card-title { font-size: 13px; font-weight: 700; color: #f1f5f9; display: flex; align-items: center; gap: 6px; }
+
+    /* Viewport Canvas */
+    .canvas-wrap {
+      position: relative; width: 100%; height: 540px;
+      background: #04070e; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    #mainCanvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+    #mainCanvas:active { cursor: grabbing; }
+    .hud-overlay {
+      position: absolute; top: 10px; left: 10px; pointer-events: none;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .hud-pill {
+      background: rgba(7, 11, 20, 0.84); border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-family: 'Consolas', monospace;
+      backdrop-filter: blur(4px);
+    }
+    .hud-right {
+      position: absolute; top: 10px; right: 10px; pointer-events: none;
+      display: flex; flex-direction: column; gap: 5px; align-items: flex-end;
+    }
+    .hud-hint {
+      position: absolute; bottom: 8px; left: 10px; pointer-events: none;
+      background: rgba(7, 11, 20, 0.75); padding: 4px 8px; border-radius: 6px;
+      font-size: 10.5px; color: var(--muted); border: 1px solid rgba(36, 50, 77, 0.6);
+    }
+
+    /* 18CH Sensor Bar */
+    .sensor-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      background: #080d18; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    }
+    .sens-cell {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .sens-bar-bg {
+      width: 100%; height: 34px; background: #121c30; border-radius: 4px;
+      display: flex; align-items: flex-end; overflow: hidden; border: 1px solid #1f2e4a;
+    }
+    .sens-bar-fill { width: 100%; height: 0%; background: var(--accent); transition: height 0.04s linear; }
+    .sens-cell.side .sens-bar-bg { border-color: #f59e0b; }
+    .sens-cell.side .sens-bar-fill { background: #fbbf24; }
+    .sens-lbl { font-size: 9.5px; color: var(--muted); font-family: 'Consolas', monospace; }
+
+    /* Charts Row */
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 720px) { .charts-row { grid-template-columns: 1fr; } }
+    .mini-chart-box {
+      background: #080d18; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px;
+    }
+    .mini-chart-title { font-size: 11px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+    .mini-chart-box canvas { width: 100%; height: 96px; display: block; }
+
+    /* Right Control Tabs */
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .tab-btn { padding: 6px 4px; font-size: 11px; justify-content: center; }
+    .tab-pane { display: none; flex-direction: column; gap: 8px; max-height: 620px; overflow-y: auto; padding-right: 3px; }
+    .tab-pane.active { display: flex; }
+
+    .section-box {
+      background: #0a101d; border: 1px solid var(--border); border-radius: 9px; padding: 9px 10px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .section-box h3 { font-size: 11.5px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.4px; }
+
+    .slider-row { display: flex; flex-direction: column; gap: 2px; }
+    .slider-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
+    .slider-top .val { font-family: 'Consolas', monospace; color: #7dd3fc; font-weight: 700; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; height: 5px; }
+    .num-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text); cursor: pointer; }
+
+    /* Physics Live Force Grid */
+    .phys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .phys-stat {
+      background: #0c1424; border: 1px solid #1d2b45; border-radius: 7px; padding: 6px 8px;
+    }
+    .phys-stat .k { font-size: 10px; color: var(--muted); }
+    .phys-stat .v { font-size: 13px; font-weight: 700; font-family: 'Consolas', monospace; margin-top: 1px; }
+
+    /* Map Table & Log */
+    table.map-tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-family: 'Consolas', monospace; }
+    table.map-tbl th, table.map-tbl td {
+      padding: 4px 5px; border-bottom: 1px solid #1b2840; text-align: right;
+    }
+    table.map-tbl th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: #0a101d; }
+    table.map-tbl td:nth-child(3), table.map-tbl th:nth-child(3) { text-align: left; }
+    table.map-tbl tr.active-seg { background: rgba(56, 189, 248, 0.18); }
+
+    .log-box {
+      background: #050911; border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 9px; font-family: 'Consolas', monospace; font-size: 11px;
+      max-height: 155px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px;
+    }
+    .log-line { color: #cbd5e1; }
+    .log-line.ok { color: #34d399; }
+    .log-line.warn { color: #fbbf24; }
+    .log-line.err { color: #f87171; }
+    .log-line.info { color: #38bdf8; }
+
+    .upload-help {
+      font-size: 11px; color: var(--muted); background: #0d1628;
+      border: 1px dashed #2e4369; border-radius: 8px; padding: 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- TOP HEADER -->
+  <div class="topbar">
+    <div class="brand">
+      <h1>
+        SPACE-S 18CH All-Japan Robotrace Simulator
+        <span class="badge">ATmega328P + UNK_LINE 16CH + 2 Side</span>
+        <span class="badge green">2,000 RPM + Suction Fan D11</span>
+        <span class="badge amber">3D / 2D Realistic Physics</span>
+      </h1>
+      <p>
+        จำลองฟิสิกส์จริง (ความหนืด/แรงเสียดทาน μ &amp; Crr, แรงกด/Downforce พัดลมดูดพื้น, แรงลมต้าน/ลมข้าง, แรงเหวี่ยง &amp; ยางไถล) + วิ่ง 2 รอบ (Map รอบ 1 → Speed รอบ 2 + Active Reverse-Pulse Brake)
+      </p>
+    </div>
+    <div class="kpi-strip">
+      <div class="kpi"><div class="k">Phase / Mode</div><div id="kpiPhase" class="v" style="color:#38bdf8">IDLE</div></div>
+      <div class="kpi"><div class="k">Run 1 (Map)</div><div id="kpiRun1" class="v">--.-- s</div></div>
+      <div class="kpi"><div class="k">Run 2 (Speed)</div><div id="kpiRun2" class="v" style="color:#34d399">--.-- s</div></div>
+      <div class="kpi"><div class="k">Speed</div><div id="kpiSpeed" class="v">0.00 m/s</div></div>
+      <div class="kpi"><div class="k">Downforce / N</div><div id="kpiNormal" class="v" style="color:#a78bfa">1.77 N</div></div>
+      <div class="kpi"><div class="k">Off-Track</div><div id="kpiOff" class="v" style="color:#34d399">0</div></div>
+    </div>
+  </div>
+
+  <!-- CONTROL TOOLBAR -->
+  <div class="toolbar">
+    <div class="btn-group">
+      <button id="btnAuto2Run" class="primary">▶ วิ่ง 2 รอบอัตโนมัติ (Map → Speed)</button>
+      <button id="btnRun1" class="emerald">🗺️ รอบ 1 (Map)</button>
+      <button id="btnRun2" class="amber">⚡ รอบ 2 (Speed)</button>
+      <button id="btnPause">⏸ หยุดชั่วคราว</button>
+      <button id="btnResetRobot">↺ รีเซ็ตหุ่น (เก็บแมพ)</button>
+      <button id="btnFullReset" class="danger">🔄 Reset &amp; Verify ใหม่</button>
+    </div>
+
+    <div class="btn-group">
+      <select id="selTrack" title="เลือกสนามญี่ปุ่นสำเร็จรูป">
+        <option value="classic">🇯🇵 All Japan Classic (90° Cross + S + R18)</option>
+        <option value="technical">🇯🇵 All Japan Technical (R14 Hairpin + Cross)</option>
+        <option value="aero">🇯🇵 High-Speed Aero Circuit (2.2m Straight)</option>
+      </select>
+      <label class="btn-file" title="อัปโหลดไฟล์สนาม JSON หรือรูปภาพ PNG/JPG">
+        📂 อัปโหลดสนาม (.json / .png / .jpg)
+        <input id="fileTrackUpload" type="file" accept=".json,image/png,image/jpeg,image/webp,image/bmp" style="display:none" />
+      </label>
+      <button id="btnExportJson" title="ดาวน์โหลดสนามปัจจุบันเป็นไฟล์ JSON">💾 Export JSON</button>
+      <select id="selSimSpeed" title="ความเร็วเวลาจำลอง">
+        <option value="0.25">0.25x (Slow-Mo)</option>
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1.0x (Realtime)</option>
+        <option value="2">2.0x</option>
+        <option value="4">4.0x (Fast)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="main-grid">
+
+    <!-- LEFT: 3D/2D VIEWPORT + 18CH SENSORS + LIVE GRAPHS -->
+    <div class="card">
+      <div class="card-head">
+        <div class="btn-group">
+          <button id="btnView3D" class="active-tab">🧊 มุมมอง 3D (หมุน 360°)</button>
+          <button id="btnView2D">📐 มุมมอง 2D (CAD + เวกเตอร์แรง)</button>
+          <button id="btnCamFollow">🎥 กล้องตามหุ่น: ปิด</button>
+          <button id="btnPlaceStart" title="คลิกลากบนมุมมอง 2D เพื่อวางจุดปล่อยตัวสำหรับสนามรูปภาพ">📍 ตั้งจุดปล่อยตัว (2D)</button>
+        </div>
+        <div class="btn-group" style="font-size:11.5px; color:var(--muted);">
+          <label class="chk-row"><input id="chkShowVectors" type="checkbox" checked /> เวกเตอร์แรง/ลม</label>
+          <label class="chk-row"><input id="chkShowTrail" type="checkbox" checked /> เส้นทาง &amp; รอยไถล</label>
+          <label class="chk-row"><input id="chkShowTags" type="checkbox" checked /> ป้ายแท็ก</label>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="mainCanvas"></canvas>
+        <div class="hud-overlay">
+          <div id="hudState" class="hud-pill">READY | Seg: -/- | CmdPWM: 0% | Err: 0.00</div>
+          <div id="hudForce" class="hud-pill">Grip: 0% | Fc: 0.00 N | Wind: 0.0 m/s | Slip: 0.00 m/s</div>
+        </div>
+        <div class="hud-right">
+          <div id="hudMarker" class="hud-pill" style="border-color:rgba(245,158,11,0.45); color:#fde68a;">L(A6)=Curve | R(A5)=Start/Goal</div>
+        </div>
+        <div class="hud-hint" id="hudHint">
+          3D: ลากเมาส์หมุนกล้อง 360°, เลื่อนลูกกลิ้งซูม | 2D: แสดงแรงลม, แรงเหวี่ยง, และลำแสง 18 เซนเซอร์
+        </div>
+      </div>
+
+      <!-- 18CH LIVE SENSOR ARRAY -->
+      <div>
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:4px;">
+          <span>แผงเซนเซอร์สด 18 ช่อง (L-A6 แท็กโค้ง | UNK_LINE 16CH ช่อง 0–15 | R-A5 แท็ก Start/Goal)</span>
+          <span id="lblSensorSummary" style="font-family:Consolas,monospace; color:#7dd3fc;">Err: +0.00 | WhiteCnt: 0</span>
+        </div>
+        <div id="sensorStrip" class="sensor-strip"></div>
+      </div>
+
+      <!-- LIVE TELEMETRY CHARTS -->
+      <div class="charts-row">
+        <div class="mini-chart-box">
+          <div class="mini-chart-title"><span>Line Error (-7.5 .. +7.5) &amp; PID Turn</span><span id="lblErrVal">0.00</span></div>
+          <canvas id="chartErr" width="420" height="96"></canvas>
+        </div>
+        <div class="mini-chart-box">
+          <div class="mini-chart-title"><span>Speed (m/s) vs Grip Utilization (%)</span><span id="lblGripVal">0%</span></div>
+          <canvas id="chartDyn" width="420" height="96"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: TUNING, PHYSICS, MAP TABLE & VERIFICATION -->
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active-tab" data-tab="panePid">🎛️ PID &amp; Speed</button>
+        <button class="tab-btn" data-tab="panePhysics">🌪️ ฟิสิกส์สนาม</button>
+        <button class="tab-btn" data-tab="paneMap">🗺️ ตารางแมพ</button>
+        <button class="tab-btn" data-tab="paneTrack">📂 อัปโหลด</button>
+      </div>
+
+      <!-- TAB 1: PID & SPEED -->
+      <div id="panePid" class="tab-pane active">
+        <div class="section-box">
+          <h3>ความเร็วแต่ละช่วง (0–100% PWM | มอเตอร์ 2,000 RPM)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบ 1 Map Speed (V_map)</span><span id="v_speedMap" class="val">28%</span></div>
+            <input id="in_speedMap" type="range" min="15" max="55" step="1" value="28" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบ 2 โค้งแคบ / ตัว S (V_tight)</span><span id="v_speedTightCurve" class="val">34%</span></div>
+            <input id="in_speedTightCurve" type="range" min="15" max="70" step="1" value="34" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบ 2 โค้งกว้าง (V_wide)</span><span id="v_speedWideCurve" class="val">52%</span></div>
+            <input id="in_speedWideCurve" type="range" min="20" max="85" step="1" value="52" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบ 2 ทางตรงกลาง (V_med)</span><span id="v_speedMedStraight" class="val">68%</span></div>
+            <input id="in_speedMedStraight" type="range" min="25" max="95" step="1" value="68" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบ 2 ทางตรงยาว Boost (V_max)</span><span id="v_speedMaxBoost" class="val">88%</span></div>
+            <input id="in_speedMaxBoost" type="range" min="30" max="100" step="1" value="88" />
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>PID ชุดโค้ง &amp; รอบ Map (Corner / Run 1 PID)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>Kp (Corner)</span><span id="v_kpCurve" class="val">6.40</span></div>
+            <input id="in_kpCurve" type="range" min="1.0" max="18.0" step="0.1" value="6.4" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>Ki (Corner)</span><span id="v_kiCurve" class="val">0.02</span></div>
+            <input id="in_kiCurve" type="range" min="0.00" max="3.00" step="0.02" value="0.02" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>Kd (Corner, dt-normalized)</span><span id="v_kdCurve" class="val">0.18</span></div>
+            <input id="in_kdCurve" type="range" min="0.00" max="1.20" step="0.01" value="0.18" />
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>PID ชุดทางตรงความเร็วสูง (Straight Boost PID)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>Kp (Straight)</span><span id="v_kpStraight" class="val">5.20</span></div>
+            <input id="in_kpStraight" type="range" min="1.0" max="16.0" step="0.1" value="5.2" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>Ki (Straight)</span><span id="v_kiStraight" class="val">0.00</span></div>
+            <input id="in_kiStraight" type="range" min="0.00" max="2.00" step="0.02" value="0.00" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>Kd (Straight)</span><span id="v_kdStraight" class="val">0.28</span></div>
+            <input id="in_kdStraight" type="range" min="0.00" max="1.20" step="0.01" value="0.28" />
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>Active Reverse-Pulse Brake &amp; พัดลมดูดพื้น (D11 PWM)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>แรงเบรกดึงกลับ (Reverse Power)</span><span id="v_brakeReversePower" class="val">55%</span></div>
+            <input id="in_brakeReversePower" type="range" min="0" max="80" step="5" value="55" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>เวลาเบรกก่อนโค้งแคบ (Pulse Tight)</span><span id="v_brakePulseTightMs" class="val">45 ms</span></div>
+            <input id="in_brakePulseTightMs" type="range" min="0" max="80" step="5" value="45" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>พัดลมดูดพื้น D11 (Fan PWM 0–255)</span><span id="v_fanRunPwm" class="val">185</span></div>
+            <input id="in_fanRunPwm" type="range" min="0" max="255" step="5" value="185" />
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: REALISTIC PHYSICS -->
+      <div id="panePhysics" class="tab-pane">
+        <div class="section-box">
+          <h3>ค่าฟิสิกส์แรงสดแบบเรียลไทม์ (Real-Time SI Forces)</h3>
+          <div class="phys-grid">
+            <div class="phys-stat"><div class="k">น้ำหนักกด (mg)</div><div id="pWeight" class="v">1.77 N</div></div>
+            <div class="phys-stat"><div class="k">แรงดาวน์ฟอร์ส (Fan+Aero)</div><div id="pDownforce" class="v" style="color:#a78bfa">0.00 N</div></div>
+            <div class="phys-stat"><div class="k">แรงยึดเกาะสูงสุด (μN)</div><div id="pMaxGrip" class="v" style="color:#34d399">0.00 N</div></div>
+            <div class="phys-stat"><div class="k">แรงเหวี่ยงหนีศูนย์ (mv²/R)</div><div id="pCentrifugal" class="v" style="color:#fbbf24">0.00 N</div></div>
+            <div class="phys-stat"><div class="k">แรงต้านหมุน/หนืด (Crr+Visc)</div><div id="pRollDrag" class="v">0.00 N</div></div>
+            <div class="phys-stat"><div class="k">แรงลม &amp; อากาศพลศาสตร์</div><div id="pAeroForce" class="v" style="color:#38bdf8">0.00 N</div></div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>ความหนืด แรงเสียดทาน &amp; แรงกด (Friction &amp; Downforce)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>สัมประสิทธิ์แรงเสียดทานยาง (μ Tire Grip)</span><span id="v_muTire" class="val">1.05</span></div>
+            <input id="in_muTire" type="range" min="0.25" max="1.80" step="0.05" value="1.05" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ความหนืดพื้น/กระโปรงดูด (Rolling Crr)</span><span id="v_rollingCrr" class="val">0.035</span></div>
+            <input id="in_rollingCrr" type="range" min="0.005" max="0.180" step="0.005" value="0.035" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ความหนืดระบบขับเคลื่อน (Viscous N·s/m)</span><span id="v_viscousDrag" class="val">0.12</span></div>
+            <input id="in_viscousDrag" type="range" min="0.00" max="0.60" step="0.02" value="0.12" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>แรงดูดพัดลมสูงสุดที่ PWM 255 (gf)</span><span id="v_fanMaxDownforceG" class="val">280 gf</span></div>
+            <input id="in_fanMaxDownforceG" type="range" min="0" max="600" step="10" value="280" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>สปอยเลอร์ Aero Downforce (CL)</span><span id="v_aeroCl" class="val">0.40</span></div>
+            <input id="in_aeroCl" type="range" min="0.00" max="2.50" step="0.10" value="0.40" />
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>แรงลม &amp; อากาศพลศาสตร์ (Wind &amp; Aero Drag)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>ความเร็วลมสนาม (Wind m/s)</span><span id="v_windSpeedMs" class="val">0.0 m/s</span></div>
+            <input id="in_windSpeedMs" type="range" min="0.0" max="12.0" step="0.5" value="0.0" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ทิศทางลม (Wind Angle deg)</span><span id="v_windAngleDeg" class="val">90°</span></div>
+            <input id="in_windAngleDeg" type="range" min="0" max="355" step="5" value="90" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ลมกระโชกแปรปรวน (Gust %)</span><span id="v_windGust" class="val">20%</span></div>
+            <input id="in_windGust" type="range" min="0" max="100" step="5" value="20" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>แรงต้านอากาศตัวถัง (Drag Cd)</span><span id="v_aeroCd" class="val">0.70</span></div>
+            <input id="in_aeroCd" type="range" min="0.20" max="2.00" step="0.05" value="0.70" />
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h3>สเปกหุ่นยนต์จริง (Robot Hardware Specs)</h3>
+          <div class="slider-row">
+            <div class="slider-top"><span>รอบมอเตอร์ (Motor RPM)</span><span id="v_motorRpm" class="val">2000 RPM</span></div>
+            <input id="in_motorRpm" type="range" min="800" max="3500" step="100" value="2000" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>เส้นผ่านศูนย์กลางล้อ (Wheel mm)</span><span id="v_wheelDiamMm" class="val">25 mm</span></div>
+            <input id="in_wheelDiamMm" type="range" min="18" max="42" step="1" value="25" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>น้ำหนักหุ่นยนต์รวมแบต (Mass g)</span><span id="v_massGrams" class="val">180 g</span></div>
+            <input id="in_massGrams" type="range" min="80" max="500" step="10" value="180" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ระยะยื่นแผงเซนเซอร์หน้า (Overhang mm)</span><span id="v_sensorOverhangMm" class="val">90 mm</span></div>
+            <input id="in_sensorOverhangMm" type="range" min="55" max="140" step="5" value="90" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>สัญญาณรบกวนแสงสนาม (Sensor Noise)</span><span id="v_sensorNoise" class="val">1.5%</span></div>
+            <input id="in_sensorNoise" type="range" min="0.0" max="10.0" step="0.5" value="1.5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: MAP TABLE -->
+      <div id="paneMap" class="tab-pane">
+        <div class="section-box">
+          <h3>ตารางวิเคราะห์แมพรอบที่ 1 (เหมือน Serial Monitor บน SPACE-S)</h3>
+          <div style="max-height: 360px; overflow-y: auto;">
+            <table class="map-tbl">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>T_map</th>
+                  <th>Type</th>
+                  <th>Spd%</th>
+                  <th>Brk@</th>
+                  <th>Pulse</th>
+                </tr>
+              </thead>
+              <tbody id="mapTableBody">
+                <tr><td colspan="6" style="text-align:center; color:var(--muted); padding:14px;">ยังไม่มีข้อมูลแมพ — กดวิ่งรอบ 1 ก่อนครับ</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="section-box">
+          <h3>การตรวจสอบ Reset &amp; Self-Check</h3>
+          <button id="btnSelfVerify" class="emerald" style="width:100%; justify-content:center;">
+            ✅ รันตรวจสอบอัตโนมัติ (Map → Speed → Reset → Re-Run)
+          </button>
+          <div id="verifySummary" style="font-size:11.5px; color:var(--muted); font-family:Consolas,monospace;">
+            กดปุ่มเพื่อจำลองแบบความเร็วสูง 2 รอบเต็ม + Reset และรันซ้ำตรวจสอบความแม่นยำ
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: TRACK UPLOAD -->
+      <div id="paneTrack" class="tab-pane">
+        <div class="section-box">
+          <h3>ตั้งค่าการอัปโหลดสนาม (Image / JSON)</h3>
+          <div class="upload-help">
+            <b>รองรับ 2 รูปแบบ:</b><br/>
+            1) <b>ไฟล์ภาพสนาม (.png / .jpg):</b> พื้นดำ-เส้นขาว (หรือติ๊กกลับสีถ้าเป็นพื้นขาว-เส้นดำ) แนะนำมีแท็กซ้าย=โค้ง และแท็กขวา=Start/Goal<br/>
+            2) <b>ไฟล์สนามแบบพารามิเตอร์ (.json):</b> มีตัวอย่างให้ในโฟลเดอร์ <code>simulator/sample_all_japan_track.json</code>
+          </div>
+          <div class="slider-row">
+            <div class="slider-top"><span>ความกว้างสนามภาพจริง (Image Width m)</span><span id="v_imgWidthM" class="val">3.6 m</span></div>
+            <input id="in_imgWidthM" type="range" min="1.5" max="8.0" step="0.1" value="3.6" />
+          </div>
+          <label class="chk-row"><input id="chkInvertImg" type="checkbox" /> กลับสีภาพ (สำหรับภาพพื้นขาว-เส้นดำ)</label>
+          <button id="btnTriggerUpload" class="primary" style="justify-content:center;">📂 เลือกไฟล์สนามจากเครื่อง</button>
+          <button id="btnSetStartImg" style="justify-content:center;">📍 คลิกลากบน 2D เพื่อตั้งจุดปล่อยตัว</button>
+        </div>
+      </div>
+
+      <!-- LIVE EVENT LOG -->
+      <div class="section-box" style="margin-top:auto;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Event &amp; Telemetry Log</h3>
+          <button id="btnClearLog" style="padding:2px 7px; font-size:10.5px;">ล้าง Log</button>
+        </div>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     PURE SIMULATION CORE (Zero DOM dependencies — also runnable in Node.js)
+     Matches firmware/spaces_robotrace_18ch/ C++ logic 1:1
+     ========================================================================= -->
+<script id="sim-core">
+(function(global) {
+  'use strict';
+
+  const CONTROL_DT = 0.002; // 500 Hz exact match to ATmega328P CONTROL_DT_US = 2000
+  const NUM_FRONT = 16;
+  const MAX_LINE_ERROR = 7.5;
+  const CROSS_CONTIGUOUS_MIN = 9;
+  const MARKER_WINDOW_MAP_MS = 35;
+  const MARKER_WINDOW_FAST_MS = 22;
+  const MARKER_COOLDOWN_MS = 110;
+  const CROSS_COOLDOWN_MS = 140;
+  const MIN_LAP_TIME_MS = 1800;
+  const MAX_SEGMENTS = 64;
+  const SEG_SETTLE_IGNORE_MS = 120;
+  const SCURVE_TURN_THRESH = 7.5;
+
+  const SEG_TIGHT_CURVE = 0;
+  const SEG_S_CURVE = 1;
+  const SEG_WIDE_CURVE = 2;
+  const SEG_MED_STRAIGHT = 3;
+  const SEG_LONG_STRAIGHT = 4;
+
+  const SEG_NAMES = ['TIGHT_CURVE', 'S_CURVE', 'WIDE_CURVE', 'MED_STR', 'LONG_STR'];
+
+  const MARKER_NONE = 0;
+  const MARKER_LEFT_SEGMENT = 1;
+  const MARKER_RIGHT_START_GOAL = 2;
+  const MARKER_CROSS = 3;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function defaultConfig() {
+    return {
+      // Speeds (%) — matched to spaces_robotrace_18ch/spaces_robotrace_18ch.ino
+      speedMap: 28,
+      speedTightCurve: 34,
+      speedWideCurve: 52,
+      speedMedStraight: 68,
+      speedMaxBoost: 88,
+
+      // Dual PID
+      kpCurve: 6.40,
+      kiCurve: 0.02,
+      kdCurve: 0.18,
+      kpStraight: 5.20,
+      kiStraight: 0.00,
+      kdStraight: 0.28,
+
+      // Active Reverse-Pulse Brake (Confirmed Feature 6A)
+      brakeReversePower: 55,
+      brakePulseTightMs: 45,
+      brakePulseWideMs: 24,
+      brakePulseFinishMs: 45,
+
+      // Suction Fan D11 PWM (constant during runs)
+      fanRunPwm: 185,
+
+      // Realistic Physics Parameters (SI units)
+      motorRpm: 2000,
+      wheelDiamMm: 25,
+      wheelbaseMm: 115,
+      massGrams: 180,
+      sensorOverhangMm: 90,
+      sensorPitchMm: 6.5,       // 16 sensors * 6.5mm -> 97.5mm total width
+      sideSensorLatMm: 60,      // Side sensors at +-60mm lateral, inline with 16CH bar
+      sideSensorFwdMm: 90,      // Inline with front 16CH bar (zero curve chord false-cross!)
+      muTire: 1.05,
+      rollingCrr: 0.035,
+      viscousDrag: 0.12,
+      fanMaxDownforceG: 280,    // grams-force at PWM 255
+      aeroCl: 0.40,
+      aeroCd: 0.70,
+      frontalAreaCm2: 45,
+      windSpeedMs: 0.0,
+      windAngleDeg: 90,
+      windGust: 20,
+      sensorNoise: 1.5
+    };
+  }
+
+  // ===========================================================================
+  // Parametric All-Japan Robotrace Track Presets (Exact C1 Closed Loops)
+  // ===========================================================================
+  const PRESET_TRACKS = {
+    classic: {
+      name: 'All Japan Classic (90° Cross + S-Chicane + R18)',
+      lineWidthM: 0.019,
+      arenaWidthM: 3.1,
+      arenaHeightM: 2.4,
+      startPose: { x: -0.601051, y: 0.0, headingDeg: 0 },
+      goalOffsetM: 0.30,
+      startOffsetM: 0.72,
+      segments: [
+        { type: 'straight', length: 2.001051, tagAtEnd: true },
+        { type: 'arc', radius: 0.35, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.45, tagAtEnd: true },
+        { type: 'arc', radius: 0.20, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.45, tagAtEnd: true },
+        { type: 'arc', radius: 0.20, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 1.50, tagAtEnd: true },      // Crosses seg 0 at exact 90 deg!
+        { type: 'arc', radius: 0.22, angleDeg: -90, tagAtEnd: true },
+        { type: 'straight', length: 0.40, tagAtEnd: true },
+        { type: 'arc', radius: 0.22, angleDeg: -60, tagAtEnd: false }, // S-curve half 1
+        { type: 'arc', radius: 0.22, angleDeg: 60, tagAtEnd: true },   // S-curve half 2
+        { type: 'straight', length: 0.50, tagAtEnd: true },
+        { type: 'arc', radius: 0.18, angleDeg: -90, tagAtEnd: true },
+        { type: 'straight', length: 0.34, tagAtEnd: true },
+        { type: 'arc', radius: 0.18, angleDeg: -90, tagAtEnd: false }
+      ]
+    },
+    technical: {
+      name: 'All Japan Technical (R14 Hairpin + 90° Cross + S)',
+      lineWidthM: 0.019,
+      arenaWidthM: 2.6,
+      arenaHeightM: 2.0,
+      startPose: { x: -0.45, y: 0.0, headingDeg: 0 },
+      goalOffsetM: 0.16,
+      startOffsetM: 0.46,
+      segments: [
+        { type: 'straight', length: 1.55, tagAtEnd: true },
+        { type: 'arc', radius: 0.25, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.35, tagAtEnd: true },
+        { type: 'arc', radius: 0.15, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.35, tagAtEnd: true },
+        { type: 'arc', radius: 0.15, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 1.20, tagAtEnd: true },      // Exact 90 deg cross!
+        { type: 'arc', radius: 0.16, angleDeg: -90, tagAtEnd: true },
+        { type: 'straight', length: 0.26, tagAtEnd: true },
+        { type: 'arc', radius: 0.15, angleDeg: -90, tagAtEnd: false },
+        { type: 'arc', radius: 0.15, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.43, tagAtEnd: true },
+        { type: 'arc', radius: 0.23, angleDeg: -180, tagAtEnd: false }
+      ]
+    },
+    aero: {
+      name: 'High-Speed Aero Circuit (2.2m Straight + R40 Sweepers)',
+      lineWidthM: 0.019,
+      arenaWidthM: 3.4,
+      arenaHeightM: 1.8,
+      startPose: { x: -1.00, y: -0.55, headingDeg: 0 },
+      goalOffsetM: 0.20,
+      startOffsetM: 0.52,
+      segments: [
+        { type: 'straight', length: 2.20, tagAtEnd: true },
+        { type: 'arc', radius: 0.40, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.30, tagAtEnd: true },
+        { type: 'arc', radius: 0.40, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.80, tagAtEnd: true },
+        { type: 'arc', radius: 0.22, angleDeg: 60, tagAtEnd: false },
+        { type: 'arc', radius: 0.22, angleDeg: -60, tagAtEnd: true },
+        { type: 'straight', length: 1.018949, tagAtEnd: true },
+        { type: 'arc', radius: 0.22, angleDeg: 90, tagAtEnd: true },
+        { type: 'straight', length: 0.44, tagAtEnd: true },
+        { type: 'arc', radius: 0.22, angleDeg: 90, tagAtEnd: false }
+      ]
+    }
+  };
+
+  // Build polyline, markers, bounding box, and fast spatial query grid from JSON track definition
+  function buildTrackFromDef(def) {
+    const lineWidth = def.lineWidthM || 0.019;
+    const pts = [];
+    const leftMarkers = [];  // Curve / Segment boundary markers (All Japan Left side)
+    const rightMarkers = []; // Start & Goal markers (All Japan Right side)
+    const stepM = 0.008;
+
+    let x = def.startPose.x;
+    let y = def.startPose.y;
+    let h = (def.startPose.headingDeg || 0) * Math.PI / 180;
+    let totalLen = 0;
+
+    function pushPt(px, py, ph) {
+      pts.push({ x: px, y: py, h: ph, s: totalLen });
+    }
+    pushPt(x, y, h);
+
+    // Track Start & Goal marker placement along first straight
+    const goalS = def.goalOffsetM != null ? def.goalOffsetM : 0.20;
+    const startS = def.startOffsetM != null ? def.startOffsetM : 0.52;
+    const spawnS = (goalS + startS) * 0.5;
+    let spawnPose = { x, y, h };
+    let goalMarker = null;
+    let startMarker = null;
+
+    for (let si = 0; si < def.segments.length; si++) {
+      const seg = def.segments[si];
+      if (seg.type === 'straight') {
+        const len = seg.length;
+        const n = Math.max(2, Math.ceil(len / stepM));
+        const ds = len / n;
+        for (let k = 1; k <= n; k++) {
+          const prevS = totalLen;
+          x += Math.cos(h) * ds;
+          y += Math.sin(h) * ds;
+          totalLen += ds;
+          pushPt(x, y, h);
+
+          if (!goalMarker && prevS <= goalS && totalLen >= goalS) {
+            goalMarker = { x, y, h, label: 'GOAL' };
+            rightMarkers.push(goalMarker);
+          }
+          if (!startMarker && prevS <= startS && totalLen >= startS) {
+            startMarker = { x, y, h, label: 'START' };
+            rightMarkers.push(startMarker);
+          }
+          if (prevS <= spawnS && totalLen >= spawnS) {
+            spawnPose = { x, y, h };
+          }
+        }
+      } else if (seg.type === 'arc') {
+        const r = seg.radius;
+        const rad = (seg.angleDeg * Math.PI) / 180;
+        const sign = rad >= 0 ? 1 : -1;
+        const arcLen = Math.abs(rad) * r;
+        const n = Math.max(4, Math.ceil(arcLen / stepM));
+        const dAng = rad / n;
+        const cx = x - sign * r * Math.sin(h);
+        const cy = y + sign * r * Math.cos(h);
+        for (let k = 1; k <= n; k++) {
+          h += dAng;
+          x = cx + sign * r * Math.sin(h);
+          y = cy - sign * r * Math.cos(h);
+          totalLen += arcLen / n;
+          pushPt(x, y, h);
+        }
+      }
+
+      if (seg.tagAtEnd) {
+        leftMarkers.push({ x, y, h, idx: leftMarkers.length });
+      }
+    }
+
+    // Compute bounds & center shift so arena is centered cleanly around (0, 0)
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    const midX = (minX + maxX) * 0.5;
+    const midY = (minY + maxY) * 0.5;
+    for (const p of pts) { p.x -= midX; p.y -= midY; }
+    for (const m of leftMarkers) { m.x -= midX; m.y -= midY; }
+    for (const m of rightMarkers) { m.x -= midX; m.y -= midY; }
+    spawnPose.x -= midX;
+    spawnPose.y -= midY;
+
+    const pad = 0.35;
+    const widthM = Math.max(def.arenaWidthM || 2.5, (maxX - minX) + pad * 2);
+    const heightM = Math.max(def.arenaHeightM || 1.8, (maxY - minY) + pad * 2);
+
+    // Build fast line-segment list & spatial hash grid for exact analytical optical sampling
+    // (works identically in browser AND headless Node.js without needing Canvas2D!)
+    const segs = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      segs.push({ x1: pts[i].x, y1: pts[i].y, x2: pts[i + 1].x, y2: pts[i + 1].y, halfW: lineWidth * 0.5, kind: 'line' });
+    }
+    // Close loop segment if tiny gap
+    if (pts.length > 2) {
+      const a = pts[pts.length - 1], b = pts[0];
+      if (Math.hypot(a.x - b.x, a.y - b.y) > 0.001 && Math.hypot(a.x - b.x, a.y - b.y) < 0.05) {
+        segs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, halfW: lineWidth * 0.5, kind: 'line' });
+      }
+    }
+
+    // All Japan Marker Strips: 22mm wide, length 80mm (30mm..110mm from centerline, right under +-60mm inline side sensors)
+    const mGap = 0.030;
+    const mEnd = 0.110;
+    const mHalfW = 0.011; // 22mm strip width along travel direction
+    for (const m of leftMarkers) {
+      const lx = -Math.sin(m.h), ly = Math.cos(m.h);
+      segs.push({
+        x1: m.x + lx * mGap, y1: m.y + ly * mGap,
+        x2: m.x + lx * mEnd, y2: m.y + ly * mEnd,
+        halfW: mHalfW, kind: 'leftMarker'
+      });
+    }
+    for (const m of rightMarkers) {
+      const rx = Math.sin(m.h), ry = -Math.cos(m.h);
+      segs.push({
+        x1: m.x + rx * mGap, y1: m.y + ry * mGap,
+        x2: m.x + rx * mEnd, y2: m.y + ry * mEnd,
+        halfW: mHalfW, kind: 'rightMarker'
+      });
+    }
+
+    // Spatial hash grid (cell = 0.08m) for O(1) optical sensor sampling at 500 Hz * 18 sensors
+    const cellSize = 0.08;
+    const grid = new Map();
+    for (let idx = 0; idx < segs.length; idx++) {
+      const s = segs[idx];
+      const rPad = s.halfW + 0.012;
+      const gx0 = Math.floor((Math.min(s.x1, s.x2) - rPad) / cellSize);
+      const gx1 = Math.floor((Math.max(s.x1, s.x2) + rPad) / cellSize);
+      const gy0 = Math.floor((Math.min(s.y1, s.y2) - rPad) / cellSize);
+      const gy1 = Math.floor((Math.max(s.y1, s.y2) + rPad) / cellSize);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const key = gx + ',' + gy;
+          let arr = grid.get(key);
+          if (!arr) { arr = []; grid.set(key, arr); }
+          arr.push(idx);
+        }
+      }
+    }
+
+    return {
+      mode: 'parametric',
+      name: def.name || 'Custom Track',
+      def,
+      lineWidth,
+      widthM,
+      heightM,
+      totalLen,
+      pts,
+      leftMarkers,
+      rightMarkers,
+      startMarker,
+      goalMarker,
+      spawnPose,
+      segs,
+      cellSize,
+      grid,
+      imageData: null,
+      imageW: 0,
+      imageH: 0,
+      invertImage: false
+    };
+  }
+
+  // Exact point-to-segment distance for optical spot reflectance
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1, vy = y2 - y1;
+    const wx = px - x1, wy = py - y1;
+    const c1 = vx * wx + vy * wy;
+    if (c1 <= 0) return Math.hypot(px - x1, py - y1);
+    const c2 = vx * vx + vy * vy;
+    if (c2 <= c1) return Math.hypot(px - x2, py - y2);
+    const t = c1 / c2;
+    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+  }
+
+  // Sample optical reflectance [0.0 = black floor, 1.0 = white tape] at world (wx, wy)
+  function sampleTrackReflectance(track, wx, wy) {
+    if (track.mode === 'image' && track.imageData) {
+      const u = (wx / track.widthM) + 0.5;
+      const v = 0.5 - (wy / track.heightM);
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) return 0;
+      const ix = clamp(Math.floor(u * track.imageW), 0, track.imageW - 1);
+      const iy = clamp(Math.floor(v * track.imageH), 0, track.imageH - 1);
+      const o = (iy * track.imageW + ix) * 4;
+      const lum = (0.299 * track.imageData[o] + 0.587 * track.imageData[o + 1] + 0.114 * track.imageData[o + 2]) / 255;
+      return track.invertImage ? (1 - lum) : lum;
+    }
+
+    const gx = Math.floor(wx / track.cellSize);
+    const gy = Math.floor(wy / track.cellSize);
+    const bucket = track.grid.get(gx + ',' + gy);
+    if (!bucket) return 0;
+
+    let best = 0;
+    const spotR = 0.0045; // 4.5 mm IR emitter/receiver spot blur radius
+    for (let i = 0; i < bucket.length; i++) {
+      const s = track.segs[bucket[i]];
+      const d = distToSegment(wx, wy, s.x1, s.y1, s.x2, s.y2);
+      if (d <= s.halfW - spotR) return 1.0;
+      if (d < s.halfW + spotR) {
+        const val = 1.0 - (d - (s.halfW - spotR)) / (2 * spotR);
+        if (val > best) best = val;
+      }
+    }
+    return clamp(best, 0, 1);
+  }
+
+  // ===========================================================================
+  // Complete SPACE-S 18CH Robot + Realistic 3-DOF Physics + Firmware Mirror
+  // ===========================================================================
+  class RobotraceSimulation {
+    constructor(cfg, track) {
+      this.cfg = Object.assign(defaultConfig(), cfg || {});
+      this.track = track || buildTrackFromDef(PRESET_TRACKS.classic);
+      this.logs = [];
+      this.onLog = null;
+
+      // Deterministic PRNG for repeatable Reset & Verify tests
+      this.rngState = 1337;
+
+      // Recorded Map (mirror of firmware SegmentRecord segments[MAX_SEGMENTS])
+      this.segments = [];
+      this.mapReady = false;
+      this.lastRun1TimeS = null;
+      this.lastRun2TimeS = null;
+
+      this.resetRobotState();
+    }
+
+    rand() {
+      // Mulberry32 deterministic PRNG
+      let t = (this.rngState += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+
+    log(msg, level = 'info') {
+      this.logs.push({ t: this.simTime, msg, level });
+      if (this.logs.length > 160) this.logs.shift();
+      if (this.onLog) this.onLog(msg, level);
+    }
+
+    setTrack(track) {
+      this.track = track;
+      this.fullReset();
+    }
+
+    clearMapData() {
+      this.segments = [];
+      this.mapReady = false;
+      this.lastRun1TimeS = null;
+      this.lastRun2TimeS = null;
+    }
+
+    fullReset() {
+      this.clearMapData();
+      this.rngState = 1337;
+      this.resetRobotState();
+      this.log('Full Reset: ล้างแมพและรีเซ็ตหุ่นยนต์พร้อมทดสอบใหม่', 'warn');
+    }
+
+    resetRobotState() {
+      const sp = this.track.spawnPose || { x: 0, y: 0, h: 0 };
+      this.x = sp.x;
+      this.y = sp.y;
+      this.heading = sp.h;
+
+      // 3-DOF Body-Frame Velocities (SI: m/s, rad/s)
+      this.vx = 0;
+      this.vy = 0;        // Lateral slip / drift velocity!
+      this.omega = 0;
+      this.wheelAngleL = 0;
+      this.wheelAngleR = 0;
+      this.fanAngle = 0;
+
+      // Motor internal lag state (-1..1)
+      this.motorActL = 0;
+      this.motorActR = 0;
+      this.cmdPwmL = 0;
+      this.cmdPwmR = 0;
+      this.activeFanPwm = 0;
+
+      // Sensors (16 front + 2 side)
+      this.normFront = new Array(NUM_FRONT).fill(0);
+      this.frontPts = [];
+      this.sideNorm = [0, 0];
+      this.sideOnWhite = [false, false];
+      this.sidePts = [{ x: sp.x, y: sp.y }, { x: sp.x, y: sp.y }];
+      this.activeWhiteCount = 0;
+
+      // PID & Marker Detector state (exact mirror of control.ino & sensors.ino)
+      this.currentError = 0;
+      this.prevError = 0;
+      this.pidIntegral = 0;
+      this.pidDerivFilt = 0;
+      this.lastPidOutput = 0;
+
+      this.mPending = false;
+      this.mSeenLeft = false;
+      this.mSeenRight = false;
+      this.mSeenCross = false;
+      this.mWindowStartMs = 0;
+      this.mCooldownEndMs = 100;
+
+      // Run State Machine
+      this.simTime = 0;
+      this.phase = 'IDLE'; // IDLE, RUN1_MAP, WAIT_RUN2, RUN2_SPEED, FINISHED
+      this.autoRun2 = false;
+      this.waitRun2Timer = 0;
+      this.lapStarted = false;
+      this.lapStartMs = 0;
+      this.segStartMs = 0;
+      this.curSeg = 0;
+      this.failsafeActive = false;
+      this.brakeTriggered = false;
+      this.brakeEndMs = 0;
+      this.isBrakingNow = false;
+      this.goalBrakeRemainingMs = 0;
+
+      // Run 1 telemetry accumulators
+      this.sumAbsSteerX10 = 0;
+      this.sumSignedX10 = 0;
+      this.settledCount = 0;
+      this.allAbsSteerX10 = 0;
+      this.allCount = 0;
+      this.peakErrX100 = 0;
+      this.peakSteer = 0;
+      this.signFlips = 0;
+      this.lastCurveDir = 0;
+      this.segFlags = 0;
+
+      // Diagnostics & Physics Readouts
+      this.offTrackCount = 0;
+      this.offTrackFrames = 0;
+      this.isOffTrack = false;
+      this.crossDetectedCount = 0;
+      this.leftTagsSeen = 0;
+      this.rightTagsSeen = 0;
+      this.maxSpeedReached = 0;
+      this.maxLatG = 0;
+      this.maxSlipMs = 0;
+
+      this.forces = {
+        weightN: (this.cfg.massGrams / 1000) * 9.81,
+        downforceN: 0,
+        normalN: (this.cfg.massGrams / 1000) * 9.81,
+        maxGripN: 0,
+        centrifugalN: 0,
+        rollDragN: 0,
+        aeroForceN: 0,
+        windFx: 0,
+        windFy: 0,
+        windWorldVx: 0,
+        windWorldVy: 0,
+        gripRatio: 0,
+        isSlipping: false
+      };
+
+      // Trail & History Buffers
+      this.trail = [];
+      this.skidMarks = [];
+      this.errHistory = [];
+      this.pidHistory = [];
+      this.spdHistory = [];
+      this.gripHistory = [];
+
+      this.sampleAllSensors();
+    }
+
+    startRun1(autoChainRun2 = false) {
+      this.clearMapData();
+      this.rngState = 1337;
+      this.resetRobotState();
+      this.phase = 'RUN1_MAP';
+      this.autoRun2 = autoChainRun2;
+      this.activeFanPwm = this.cfg.fanRunPwm;
+      this.log(`[RUN 1] เริ่มวิ่งสำรวจแมพ (V_map=${this.cfg.speedMap}%, FanPWM=${this.cfg.fanRunPwm})`, 'info');
+    }
+
+    startRun2() {
+      if (!this.mapReady || this.segments.length === 0) {
+        this.log('[WARN] ยังไม่มีข้อมูลแมพ! กรุณาวิ่งรอบที่ 1 ก่อน', 'warn');
+        return false;
+      }
+      this.resetRobotState();
+      this.phase = 'RUN2_SPEED';
+      this.activeFanPwm = this.cfg.fanRunPwm;
+      this.log(`[RUN 2] เริ่มวิ่งจริงตามแมพ (${this.segments.length} segments, Boost=${this.cfg.speedMaxBoost}%)`, 'ok');
+      return true;
+    }
+
+    // -------------------------------------------------------------------------
+    // 18-Sensor Optical Sampling & Peak-Cluster Weighted Centroid (sensors.ino)
+    // -------------------------------------------------------------------------
+    sampleAllSensors() {
+      const cosH = Math.cos(this.heading);
+      const sinH = Math.sin(this.heading);
+      const rx = sinH, ry = -cosH; // Robot RIGHT unit vector
+
+      const overM = this.cfg.sensorOverhangMm / 1000;
+      const pitchM = this.cfg.sensorPitchMm / 1000;
+      const noiseAmp = (this.cfg.sensorNoise || 0) / 100;
+
+      const barX = this.x + cosH * overM;
+      const barY = this.y + sinH * overM;
+
+      let whiteCnt = 0;
+      this.frontPts.length = 0;
+      for (let i = 0; i < NUM_FRONT; i++) {
+        const lat = (i - 7.5) * pitchM; // i=0 Left, i=15 Right
+        const sx = barX + rx * lat;
+        const sy = barY + ry * lat;
+        this.frontPts.push({ x: sx, y: sy });
+
+        let ref = sampleTrackReflectance(this.track, sx, sy);
+        if (noiseAmp > 0) ref = clamp(ref + (this.rand() - 0.5) * 2 * noiseAmp, 0, 1);
+        let scaled = Math.round(ref * 1000);
+        if (scaled < 150) scaled = 0;
+        this.normFront[i] = scaled;
+        if (scaled >= 450) whiteCnt++;
+      }
+      this.activeWhiteCount = whiteCnt;
+
+      // 2 External Side Sensors (L=A6, R=A5)
+      const sFwd = this.cfg.sideSensorFwdMm / 1000;
+      const sLat = this.cfg.sideSensorLatMm / 1000;
+      const lx = -sinH, ly = cosH; // Robot LEFT unit vector
+      const slx = this.x + cosH * sFwd + lx * sLat;
+      const sly = this.y + sinH * sFwd + ly * sLat;
+      const srx = this.x + cosH * sFwd + rx * sLat;
+      const sry = this.y + sinH * sFwd + ry * sLat;
+      this.sidePts = [{ x: slx, y: sly }, { x: srx, y: sry }];
+
+      let refL = sampleTrackReflectance(this.track, slx, sly);
+      let refR = sampleTrackReflectance(this.track, srx, sry);
+      if (noiseAmp > 0) {
+        refL = clamp(refL + (this.rand() - 0.5) * 2 * noiseAmp, 0, 1);
+        refR = clamp(refR + (this.rand() - 0.5) * 2 * noiseAmp, 0, 1);
+      }
+      this.sideNorm[0] = Math.round(refL * 1000);
+      this.sideNorm[1] = Math.round(refR * 1000);
+      this.sideOnWhite[0] = refL >= 0.45;
+      this.sideOnWhite[1] = refR >= 0.45;
+    }
+
+    isFrontCrossLine() {
+      let curRun = 0, maxRun = 0;
+      for (let i = 0; i < NUM_FRONT; i++) {
+        if (this.normFront[i] >= 450) {
+          curRun++;
+          if (curRun > maxRun) maxRun = curRun;
+        } else {
+          curRun = 0;
+        }
+      }
+      return maxRun >= CROSS_CONTIGUOUS_MIN;
+    }
+
+    computeLineError(previousErr) {
+      this.sampleAllSensors();
+
+      if (this.isFrontCrossLine()) {
+        this.currentError = 0;
+        this.offTrackFrames = 0;
+        this.isOffTrack = false;
+        return 0;
+      }
+
+      const prevCenter = 7.5 + previousErr;
+      let peakIdx = -1;
+      let bestScore = -100000;
+      for (let i = 0; i < NUM_FRONT; i++) {
+        if (this.normFront[i] > 220) {
+          const dist = Math.abs(i - prevCenter);
+          const score = this.normFront[i] - dist * 95.0;
+          if (score > bestScore) {
+            bestScore = score;
+            peakIdx = i;
+          }
+        }
+      }
+
+      if (peakIdx < 0) {
+        this.offTrackFrames++;
+        if (this.offTrackFrames === 25) { // > 50 ms completely off line
+          this.isOffTrack = true;
+          this.offTrackCount++;
+          this.log(`!! [OFF-TRACK] หุ่นหลุดเส้นที่ t=${this.simTime.toFixed(2)}s!`, 'err');
+        }
+        if (previousErr < -1.2) this.currentError = -MAX_LINE_ERROR;
+        else if (previousErr > 1.2) this.currentError = MAX_LINE_ERROR;
+        else this.currentError = previousErr;
+        return this.currentError;
+      }
+
+      this.offTrackFrames = 0;
+      this.isOffTrack = false;
+
+      const wStart = Math.max(0, peakIdx - 2);
+      const wEnd = Math.min(NUM_FRONT - 1, peakIdx + 2);
+      let wSum = 0, iSum = 0;
+      for (let i = wStart; i <= wEnd; i++) {
+        const v = this.normFront[i];
+        if (v > 0) {
+          wSum += v * (i * 100 - 750);
+          iSum += v;
+        }
+      }
+      if (iSum > 0) {
+        this.currentError = wSum / (iSum * 100);
+        return this.currentError;
+      }
+      this.currentError = previousErr;
+      return this.currentError;
+    }
+
+    // Non-blocking Marker & Cross-Line Discriminator (exact mirror of sensors.ino)
+    updateMarkerDetector(nowMs, windowMs) {
+      const leftW = this.sideOnWhite[0];
+      const rightW = this.sideOnWhite[1];
+      const frontCross = this.isFrontCrossLine();
+      const anyCross = frontCross || (leftW && rightW);
+
+      if (nowMs < this.mCooldownEndMs) {
+        if (leftW || rightW || frontCross) {
+          this.mCooldownEndMs = nowMs + 45;
+        }
+        return { ev: MARKER_NONE, edgeMs: nowMs };
+      }
+
+      if (frontCross && !this.mPending) {
+        this.mCooldownEndMs = nowMs + CROSS_COOLDOWN_MS;
+        return { ev: MARKER_CROSS, edgeMs: nowMs };
+      }
+
+      if (!this.mPending) {
+        if (leftW || rightW) {
+          this.mPending = true;
+          this.mWindowStartMs = nowMs;
+          this.mSeenLeft = leftW;
+          this.mSeenRight = rightW;
+          this.mSeenCross = anyCross;
+        }
+        return { ev: MARKER_NONE, edgeMs: nowMs };
+      }
+
+      if (leftW) this.mSeenLeft = true;
+      if (rightW) this.mSeenRight = true;
+      if (anyCross) this.mSeenCross = true;
+
+      if ((nowMs - this.mWindowStartMs) >= windowMs) {
+        this.mPending = false;
+        const edgeMs = this.mWindowStartMs;
+        if (this.mSeenCross || (this.mSeenLeft && this.mSeenRight)) {
+          this.mCooldownEndMs = nowMs + CROSS_COOLDOWN_MS;
+          return { ev: MARKER_CROSS, edgeMs };
+        }
+        if (this.mSeenLeft) {
+          this.mCooldownEndMs = nowMs + MARKER_COOLDOWN_MS;
+          return { ev: MARKER_LEFT_SEGMENT, edgeMs };
+        }
+        if (this.mSeenRight) {
+          this.mCooldownEndMs = nowMs + MARKER_COOLDOWN_MS;
+          return { ev: MARKER_RIGHT_START_GOAL, edgeMs };
+        }
+      }
+
+      return { ev: MARKER_NONE, edgeMs: nowMs };
+    }
+
+    // -------------------------------------------------------------------------
+    // PID Controller Step (exact mirror of control.ino)
+    // -------------------------------------------------------------------------
+    stepLinePid(baseSpeed, kp, ki, kd, activeBrakeMode) {
+      const err = this.computeLineError(this.prevError);
+
+      if (Math.abs(err) < 0.20 || activeBrakeMode) {
+        this.pidIntegral = 0;
+      } else {
+        this.pidIntegral = clamp(this.pidIntegral + err * CONTROL_DT, -8.0, 8.0);
+      }
+
+      const rawDeriv = (err - this.prevError) / CONTROL_DT;
+      this.pidDerivFilt = 0.35 * rawDeriv + 0.65 * this.pidDerivFilt;
+
+      const turn = clamp((kp * err) + (ki * this.pidIntegral) + (kd * this.pidDerivFilt), -100, 100);
+
+      let cmdBase = baseSpeed;
+      let steerScale = 1.0;
+      if (activeBrakeMode) {
+        cmdBase = -clamp(this.cfg.brakeReversePower, 10, 80);
+        steerScale = 0.35;
+      }
+
+      const turnInt = Math.round(turn * steerScale);
+      this.cmdPwmL = clamp(cmdBase + turnInt, -90, 100);
+      this.cmdPwmR = clamp(cmdBase - turnInt, -90, 100);
+
+      this.prevError = err;
+      this.lastPidOutput = turn;
+      return turn;
+    }
+
+    // -------------------------------------------------------------------------
+    // Post-Run 1 Auto Segment Classifier & Lookahead Pre-Brake (mapper.ino)
+    // -------------------------------------------------------------------------
+    analyzeAndBuildSpeedProfile() {
+      const n = this.segments.length;
+      if (n === 0) return;
+
+      for (let i = 0; i < n; i++) {
+        const s = this.segments[i];
+        const avgAbsStr = s.avgAbsSteerX10 * 0.1;
+
+        if (s.signFlips >= 1 && avgAbsStr >= 4.5) {
+          s.segType = SEG_S_CURVE;
+          s.targetSpeed = this.cfg.speedTightCurve;
+        } else if (avgAbsStr <= 3.6 && s.durationMs >= 620) {
+          s.segType = SEG_LONG_STRAIGHT;
+          s.targetSpeed = this.cfg.speedMaxBoost;
+        } else if (avgAbsStr <= 4.2 && s.durationMs >= 260) {
+          s.segType = SEG_MED_STRAIGHT;
+          s.targetSpeed = this.cfg.speedMedStraight;
+        } else if (avgAbsStr <= 10.2 && s.peakAbsErrX100 <= 210) {
+          s.segType = SEG_WIDE_CURVE;
+          s.targetSpeed = this.cfg.speedWideCurve;
+        } else {
+          s.segType = SEG_TIGHT_CURVE;
+          s.targetSpeed = this.cfg.speedTightCurve;
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        const s = this.segments[i];
+        const prevSpd = (i === 0) ? this.cfg.speedMap : this.segments[i - 1].targetSpeed;
+        const nextType = (i + 1 < n) ? this.segments[i + 1].segType : SEG_TIGHT_CURVE;
+
+        s.brakeAtMs = 65535;
+        s.brakePulseMs = 0;
+
+        if (s.segType === SEG_LONG_STRAIGHT || s.segType === SEG_MED_STRAIGHT) {
+          let avgRun2Spd = (s.segType === SEG_LONG_STRAIGHT)
+            ? (0.25 * prevSpd + 0.75 * s.targetSpeed)
+            : (0.40 * prevSpd + 0.60 * s.targetSpeed);
+          if (avgRun2Spd < this.cfg.speedMap) avgRun2Spd = this.cfg.speedMap;
+
+          const estRun2Ms = s.durationMs * (this.cfg.speedMap / avgRun2Spd);
+
+          let brakeMargin = 0.14;
+          if (nextType === SEG_TIGHT_CURVE || nextType === SEG_S_CURVE) {
+            brakeMargin = 0.36;
+            s.brakePulseMs = this.cfg.brakePulseTightMs;
+          } else if (nextType === SEG_WIDE_CURVE) {
+            brakeMargin = 0.25;
+            s.brakePulseMs = this.cfg.brakePulseWideMs;
+          } else {
+            brakeMargin = 0.12;
+            s.brakePulseMs = 0;
+          }
+
+          let trigMs = estRun2Ms * (1.0 - brakeMargin);
+          if (trigMs < 55) trigMs = 55;
+          s.brakeAtMs = Math.round(clamp(trigMs, 55, 65000));
+        }
+      }
+
+      this.mapReady = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Realistic 3-DOF Physics Engine (2000 RPM DC Motor + Kamm Tire Friction +
+    // Suction Fan Downforce + Rolling/Viscous Drag + Wind + Lateral Slip)
+    // -------------------------------------------------------------------------
+    stepPhysics(dt) {
+      const c = this.cfg;
+      const mass = Math.max(0.05, c.massGrams / 1000);
+      const rWheel = (c.wheelDiamMm / 1000) * 0.5;
+      const b = c.wheelbaseMm / 1000;
+      const Iz = (1 / 12) * mass * (0.16 * 0.16 + b * b);
+
+      // 1. Motor electrical/mechanical response lag (tau = 16 ms)
+      const uTargetL = this.cmdPwmL / 100;
+      const uTargetR = this.cmdPwmR / 100;
+      const alphaM = dt / (0.016 + dt);
+      this.motorActL += (uTargetL - this.motorActL) * alphaM;
+      this.motorActR += (uTargetR - this.motorActR) * alphaM;
+
+      // 2. 2,000 RPM DC Gearmotor Torque-Speed Curve
+      const omegaNoLoad = (c.motorRpm * 2 * Math.PI) / 60; // rad/s
+      const stallTorque = 0.048; // N*m per 2000 RPM high-speed brushed motor
+      const vWheelL = this.vx - this.omega * (b * 0.5);
+      const vWheelR = this.vx + this.omega * (b * 0.5);
+      const wWheelL = vWheelL / rWheel;
+      const wWheelR = vWheelR / rWheel;
+
+      const tauL = stallTorque * this.motorActL - (stallTorque / omegaNoLoad) * wWheelL;
+      const tauR = stallTorque * this.motorActR - (stallTorque / omegaNoLoad) * wWheelR;
+      let rawFL = tauL / rWheel;
+      let rawFR = tauR / rWheel;
+
+      // 3. Wind Vector & Aerodynamic Forces (Headwind, Tailwind, Crosswind + Gust)
+      const rho = 1.225; // kg/m^3
+      const area = c.frontalAreaCm2 * 1e-4; // m^2
+      const gustFactor = 1.0 + (c.windGust / 100) * 0.35 * (Math.sin(this.simTime * 3.7) + 0.5 * Math.sin(this.simTime * 9.3));
+      const windMag = c.windSpeedMs * Math.max(0, gustFactor);
+      const windRad = (c.windAngleDeg * Math.PI) / 180;
+      const windWx = windMag * Math.cos(windRad);
+      const windWy = windMag * Math.sin(windRad);
+
+      const cosH = Math.cos(this.heading);
+      const sinH = Math.sin(this.heading);
+      const robotWx = this.vx * cosH - this.vy * sinH;
+      const robotWy = this.vx * sinH + this.vy * cosH;
+
+      // Relative air velocity (robot relative to air)
+      const vRelWx = robotWx - windWx;
+      const vRelWy = robotWy - windWy;
+      const vRelMag = Math.hypot(vRelWx, vRelWy);
+
+      const fAeroWx = -0.5 * rho * c.aeroCd * area * vRelMag * vRelWx;
+      const fAeroWy = -0.5 * rho * c.aeroCd * area * vRelMag * vRelWy;
+      // Project aero/wind force into robot body frame (x=forward, y=left)
+      const fAeroX = fAeroWx * cosH + fAeroWy * sinH;
+      const fAeroY = -fAeroWx * sinH + fAeroWy * cosH;
+
+      // 4. Normal Force = Gravity + Suction Fan Downforce (PWM^2) + Aero Downforce
+      const weightN = mass * 9.81;
+      const fanRatio = clamp(this.activeFanPwm / 255, 0, 1);
+      const fanDownN = (c.fanMaxDownforceG / 1000) * 9.81 * (fanRatio * fanRatio);
+      const aeroDownN = 0.5 * rho * c.aeroCl * area * (this.vx * this.vx);
+      const totalDownN = fanDownN + aeroDownN;
+      const normalN = weightN + totalDownN;
+
+      // 5. Tire Friction Circle (Kamm's Circle: F_x^2 + F_y^2 <= (mu * N)^2)
+      const maxGripN = c.muTire * normalN;
+      const maxPerWheel = maxGripN * 0.5;
+      const fDriveL = clamp(rawFL, -maxPerWheel, maxPerWheel);
+      const fDriveR = clamp(rawFR, -maxPerWheel, maxPerWheel);
+      const fDriveX = fDriveL + fDriveR;
+
+      // Rolling resistance (suction skirt + tire hysteresis) + viscous damping
+      const fRollMag = c.rollingCrr * normalN;
+      let fRollX = 0;
+      if (Math.abs(this.vx) > 0.005) {
+        fRollX = -Math.sign(this.vx) * fRollMag;
+      } else if (Math.abs(fDriveX + fAeroX) <= fRollMag) {
+        fRollX = -(fDriveX + fAeroX);
+      } else {
+        fRollX = -Math.sign(fDriveX + fAeroX) * fRollMag;
+      }
+      const fViscX = -c.viscousDrag * this.vx;
+
+      // Lateral cornering tire force vs Centrifugal Force (m * vx * omega)
+      const latGripAvail = Math.sqrt(Math.max(0, maxGripN * maxGripN - fDriveX * fDriveX));
+      const centrifugalN = mass * this.vx * this.omega;
+      // Tire lateral stiffness counteracts lateral slip velocity vy and centrifugal demand
+      const cAlpha = 42.0 * (normalN / 1.77); // Scales with normal load
+      const desiredFy = -cAlpha * this.vy + centrifugalN - fAeroY;
+      const fTireY = clamp(desiredFy, -latGripAvail, latGripAvail);
+      const isSlipping = Math.abs(desiredFy) > latGripAvail * 0.96 && Math.abs(this.vx) > 0.15;
+
+      // 6. Integrate 3-DOF Body-Frame Equations of Motion
+      const ax = (fDriveX + fRollX + fViscX + fAeroX) / mass + this.vy * this.omega;
+      const ay = (fTireY + fAeroY) / mass - this.vx * this.omega;
+
+      // Yaw torque from differential wheel forces - yaw damping (reduced slightly when slipping)
+      const yawTorque = (b * 0.5) * (fDriveR - fDriveL) - (0.0085 + 0.004 * c.viscousDrag) * this.omega;
+      const alphaZ = yawTorque / Iz;
+
+      this.vx += ax * dt;
+      this.vy += ay * dt;
+      this.omega += alphaZ * dt;
+
+      // Static stop deadband
+      if (Math.abs(this.cmdPwmL) < 1 && Math.abs(this.cmdPwmR) < 1 && Math.abs(this.vx) < 0.015 && Math.abs(fAeroX) < fRollMag) {
+        this.vx = 0;
+        this.vy *= 0.8;
+        this.omega *= 0.8;
+      }
+      // Subtle lateral tire micro-damping when gripping
+      if (!isSlipping) this.vy *= 0.90;
+
+      // Update world pose
+      this.heading += this.omega * dt;
+      const cosN = Math.cos(this.heading);
+      const sinN = Math.sin(this.heading);
+      const worldVx = this.vx * cosN - this.vy * sinN;
+      const worldVy = this.vx * sinN + this.vy * cosN;
+      this.x += worldVx * dt;
+      this.y += worldVy * dt;
+
+      // Animate wheel & suction fan spin
+      this.wheelAngleL += (vWheelL / rWheel) * dt;
+      this.wheelAngleR += (vWheelR / rWheel) * dt;
+      this.fanAngle += (fanRatio * 90) * dt;
+
+      // Telemetry stats
+      const spd = Math.hypot(this.vx, this.vy);
+      if (spd > this.maxSpeedReached) this.maxSpeedReached = spd;
+      const latG = Math.abs(this.vx * this.omega) / 9.81;
+      if (latG > this.maxLatG) this.maxLatG = latG;
+      if (Math.abs(this.vy) > this.maxSlipMs) this.maxSlipMs = Math.abs(this.vy);
+
+      const gripUsed = Math.hypot(fDriveX, fTireY);
+      const gripRatio = maxGripN > 0.001 ? clamp(gripUsed / maxGripN, 0, 1.5) : 0;
+
+      this.forces = {
+        weightN,
+        downforceN: totalDownN,
+        normalN,
+        maxGripN,
+        centrifugalN: Math.abs(centrifugalN),
+        rollDragN: Math.abs(fRollX) + Math.abs(fViscX),
+        aeroForceN: Math.hypot(fAeroX, fAeroY),
+        windFx: fAeroX,
+        windFy: fAeroY,
+        windWorldVx: windWx,
+        windWorldVy: windWy,
+        gripRatio,
+        isSlipping
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // Single 2 ms (500 Hz) Simulation Tick
+    // -------------------------------------------------------------------------
+    stepOnce() {
+      this.simTime += CONTROL_DT;
+      const nowMs = Math.round(this.simTime * 1000);
+      this.isBrakingNow = false;
+
+      if (this.phase === 'IDLE' || this.phase === 'FINISHED') {
+        this.cmdPwmL = 0;
+        this.cmdPwmR = 0;
+        this.activeFanPwm = 0;
+        this.stepPhysics(CONTROL_DT);
+        return;
+      }
+
+      // Active Goal Brake Stop countdown
+      if (this.goalBrakeRemainingMs > 0) {
+        this.goalBrakeRemainingMs -= CONTROL_DT * 1000;
+        const rev = -clamp(this.cfg.brakeReversePower, 10, 80);
+        this.cmdPwmL = rev;
+        this.cmdPwmR = rev;
+        this.isBrakingNow = true;
+        this.stepPhysics(CONTROL_DT);
+        if (this.goalBrakeRemainingMs <= 0) {
+          this.cmdPwmL = 0;
+          this.cmdPwmR = 0;
+          this.activeFanPwm = 0;
+          if (this.autoRun2 && this.phase === 'WAIT_RUN2') {
+            this.waitRun2Timer = 1.0; // Brief 1s pause before launching Run 2
+          } else {
+            this.phase = 'FINISHED';
+          }
+        }
+        return;
+      }
+
+      if (this.phase === 'WAIT_RUN2') {
+        this.cmdPwmL = 0;
+        this.cmdPwmR = 0;
+        this.activeFanPwm = 0;
+        this.stepPhysics(CONTROL_DT);
+        this.waitRun2Timer -= CONTROL_DT;
+        if (this.waitRun2Timer <= 0) {
+          this.startRun2();
+        }
+        return;
+      }
+
+      // ================= RUN 1: EXPLORATION & MAPPING LAP =================
+      if (this.phase === 'RUN1_MAP') {
+        this.activeFanPwm = this.cfg.fanRunPwm;
+        const turn = this.stepLinePid(this.cfg.speedMap, this.cfg.kpCurve, this.cfg.kiCurve, this.cfg.kdCurve, false);
+        const { ev, edgeMs } = this.updateMarkerDetector(nowMs, MARKER_WINDOW_MAP_MS);
+
+        if (this.lapStarted) {
+          const segElapsed = nowMs - this.segStartMs;
+          const absTurnX10 = Math.round(clamp(Math.abs(turn) * 10, 0, 1000));
+          this.allAbsSteerX10 += absTurnX10;
+          this.allCount++;
+
+          if (segElapsed >= SEG_SETTLE_IGNORE_MS) {
+            this.sumAbsSteerX10 += absTurnX10;
+            this.sumSignedX10 += Math.round(turn * 10);
+            this.settledCount++;
+            const absErrX100 = Math.round(clamp(Math.abs(this.currentError) * 100, 0, 750));
+            if (absErrX100 > this.peakErrX100) this.peakErrX100 = absErrX100;
+            const absTurn = Math.round(clamp(Math.abs(turn), 0, 100));
+            if (absTurn > this.peakSteer) this.peakSteer = absTurn;
+
+            if (turn > SCURVE_TURN_THRESH) {
+              if (this.lastCurveDir === -1) this.signFlips++;
+              this.lastCurveDir = 1;
+            } else if (turn < -SCURVE_TURN_THRESH) {
+              if (this.lastCurveDir === 1) this.signFlips++;
+              this.lastCurveDir = -1;
+            }
+          }
+          if (ev === MARKER_CROSS) {
+            this.segFlags |= 0x01;
+            this.crossDetectedCount++;
+            this.log(`[CROSS] กรองเส้นตัดกากบาท 90° สำเร็จ (ไม่นับเป็นแท็ก)`, 'info');
+          }
+        }
+
+        if (ev === MARKER_RIGHT_START_GOAL) {
+          this.rightTagsSeen++;
+          if (!this.lapStarted) {
+            this.lapStarted = true;
+            this.lapStartMs = edgeMs;
+            this.segStartMs = edgeMs;
+            this.sumAbsSteerX10 = 0; this.sumSignedX10 = 0; this.settledCount = 0;
+            this.allAbsSteerX10 = 0; this.allCount = 0;
+            this.peakErrX100 = 0; this.peakSteer = 0;
+            this.signFlips = 0; this.lastCurveDir = 0; this.segFlags = 0;
+            this.log('>> [START] แท็กขวา (A5) — เริ่มบันทึกแมพรอบที่ 1!', 'ok');
+          } else if ((edgeMs - this.lapStartMs) >= MIN_LAP_TIME_MS) {
+            if (this.segments.length < MAX_SEGMENTS && this.allCount > 0) {
+              this.segments.push({
+                durationMs: Math.max(1, edgeMs - this.segStartMs),
+                avgAbsSteerX10: this.settledCount > 0
+                  ? Math.round(this.sumAbsSteerX10 / this.settledCount)
+                  : Math.round(this.allAbsSteerX10 / this.allCount),
+                peakAbsErrX100: this.peakErrX100,
+                peakAbsSteer: this.peakSteer,
+                signFlips: this.signFlips,
+                flags: this.segFlags,
+                segType: SEG_TIGHT_CURVE,
+                targetSpeed: this.cfg.speedMap,
+                brakeAtMs: 65535,
+                brakePulseMs: 0
+              });
+            }
+            this.lastRun1TimeS = (edgeMs - this.lapStartMs) / 1000;
+            this.analyzeAndBuildSpeedProfile();
+            this.log(`>> [GOAL RUN 1] จบรอบแมพ! เวลา ${this.lastRun1TimeS.toFixed(3)}s | พบ ${this.segments.length} ช่วง`, 'ok');
+            this.goalBrakeRemainingMs = this.cfg.brakePulseFinishMs;
+            this.phase = this.autoRun2 ? 'WAIT_RUN2' : 'FINISHED';
+          }
+        } else if (this.lapStarted && ev === MARKER_LEFT_SEGMENT) {
+          this.leftTagsSeen++;
+          if (this.segments.length < MAX_SEGMENTS && this.allCount > 0) {
+            this.segments.push({
+              durationMs: Math.max(1, edgeMs - this.segStartMs),
+              avgAbsSteerX10: this.settledCount > 0
+                ? Math.round(this.sumAbsSteerX10 / this.settledCount)
+                : Math.round(this.allAbsSteerX10 / this.allCount),
+              peakAbsErrX100: this.peakErrX100,
+              peakAbsSteer: this.peakSteer,
+              signFlips: this.signFlips,
+              flags: this.segFlags,
+              segType: SEG_TIGHT_CURVE,
+              targetSpeed: this.cfg.speedMap,
+              brakeAtMs: 65535,
+              brakePulseMs: 0
+            });
+          }
+          this.segStartMs = edgeMs;
+          this.sumAbsSteerX10 = 0; this.sumSignedX10 = 0; this.settledCount = 0;
+          this.allAbsSteerX10 = 0; this.allCount = 0;
+          this.peakErrX100 = 0; this.peakSteer = 0;
+          this.signFlips = 0; this.lastCurveDir = 0; this.segFlags = 0;
+        }
+      }
+
+      // ================= RUN 2: HIGH-SPEED EXECUTION LAP =================
+      else if (this.phase === 'RUN2_SPEED') {
+        this.activeFanPwm = this.cfg.fanRunPwm;
+        let cmdSpd = this.cfg.speedMap;
+        let kp = this.cfg.kpCurve, ki = this.cfg.kiCurve, kd = this.cfg.kdCurve;
+        let braking = false;
+
+        if (this.lapStarted && !this.failsafeActive && this.curSeg < this.segments.length) {
+          const s = this.segments[this.curSeg];
+          const elapsedMs = nowMs - this.segStartMs;
+          const maxAllowedMs = s.durationMs * 1.35 + 200;
+
+          if (elapsedMs > maxAllowedMs) {
+            this.failsafeActive = true;
+            this.log(`!! [FAIL-SAFE] พลาดแท็กซ้ายในช่วง Seg ${this.curSeg} -> ลดความเร็วปลอดภัย`, 'warn');
+          } else if (s.segType === SEG_LONG_STRAIGHT || s.segType === SEG_MED_STRAIGHT) {
+            if (elapsedMs < s.brakeAtMs) {
+              const absE = Math.abs(this.currentError);
+              if (absE > 1.5) {
+                cmdSpd = this.cfg.speedTightCurve;
+              } else if (absE > 0.8) {
+                cmdSpd = Math.round((this.cfg.speedTightCurve + s.targetSpeed) * 0.5);
+              } else {
+                cmdSpd = s.targetSpeed;
+                kp = this.cfg.kpStraight;
+                ki = this.cfg.kiStraight;
+                kd = this.cfg.kdStraight;
+              }
+            } else {
+              if (!this.brakeTriggered && s.brakePulseMs > 0) {
+                this.brakeTriggered = true;
+                this.brakeEndMs = nowMs + s.brakePulseMs;
+                this.log(`[ACTIVE BRAKE] ยิงเบรกดึงกลับ ${s.brakePulseMs}ms ปลาย Seg ${this.curSeg}`, 'warn');
+              }
+              if (this.brakeTriggered && nowMs < this.brakeEndMs) {
+                braking = true;
+              }
+              cmdSpd = (this.curSeg + 1 < this.segments.length)
+                ? this.segments[this.curSeg + 1].targetSpeed
+                : this.cfg.speedTightCurve;
+            }
+          } else {
+            if (this.brakeTriggered && nowMs < this.brakeEndMs) {
+              braking = true;
+            }
+            cmdSpd = s.targetSpeed;
+          }
+        }
+
+        this.isBrakingNow = braking;
+        this.stepLinePid(cmdSpd, kp, ki, kd, braking);
+
+        const winMs = (cmdSpd >= this.cfg.speedMedStraight) ? MARKER_WINDOW_FAST_MS : MARKER_WINDOW_MAP_MS;
+        const { ev, edgeMs } = this.updateMarkerDetector(nowMs, winMs);
+
+        if (ev === MARKER_CROSS) {
+          this.crossDetectedCount++;
+        } else if (ev === MARKER_RIGHT_START_GOAL) {
+          this.rightTagsSeen++;
+          if (!this.lapStarted) {
+            this.lapStarted = true;
+            this.failsafeActive = false;
+            this.curSeg = 0;
+            this.lapStartMs = edgeMs;
+            this.segStartMs = edgeMs;
+            this.brakeTriggered = false;
+            this.log('>> [RUN 2 START] พุ่งตัวตามโปรไฟล์แมพ!', 'ok');
+          } else if ((edgeMs - this.lapStartMs) >= MIN_LAP_TIME_MS) {
+            this.lastRun2TimeS = (edgeMs - this.lapStartMs) / 1000;
+            const gain = this.lastRun1TimeS ? ((1 - this.lastRun2TimeS / this.lastRun1TimeS) * 100).toFixed(1) : '0.0';
+            this.log(`>> [RUN 2 FINISH] เข้าเส้นชัย ${this.lastRun2TimeS.toFixed(3)}s (เร็วขึ้น ${gain}%)`, 'ok');
+            this.goalBrakeRemainingMs = this.cfg.brakePulseFinishMs;
+            this.phase = 'FINISHED';
+          }
+        } else if (this.lapStarted && ev === MARKER_LEFT_SEGMENT) {
+          this.leftTagsSeen++;
+          const wasUnbrakedStraight = !this.failsafeActive && this.curSeg < this.segments.length &&
+            !this.brakeTriggered && this.segments[this.curSeg].brakePulseMs > 0;
+          const entryPulseMs = wasUnbrakedStraight ? this.segments[this.curSeg].brakePulseMs : 0;
+
+          this.curSeg++;
+          this.segStartMs = edgeMs;
+          this.brakeTriggered = false;
+          if (this.curSeg >= this.segments.length) {
+            this.failsafeActive = true;
+          } else if (entryPulseMs > 0 &&
+            (this.segments[this.curSeg].segType === SEG_TIGHT_CURVE ||
+             this.segments[this.curSeg].segType === SEG_S_CURVE ||
+             this.segments[this.curSeg].segType === SEG_WIDE_CURVE)) {
+            this.brakeTriggered = true;
+            this.brakeEndMs = nowMs + entryPulseMs;
+            this.log(`[EARLY-TAG BRAKE] เบรกทันทีที่ปากโค้ง Seg ${this.curSeg} (${entryPulseMs}ms)`, 'warn');
+          }
+        }
+      }
+
+      // Advance 3-DOF physics
+      this.stepPhysics(CONTROL_DT);
+
+      // Record visual trail & charts every 16 ms (~60 Hz)
+      if (nowMs % 16 === 0) {
+        let modeColor = '#38bdf8';
+        if (this.isBrakingNow) modeColor = '#ef4444';
+        else if (this.phase === 'RUN2_SPEED' && this.lapStarted && this.curSeg < this.segments.length) {
+          const st = this.segments[this.curSeg].segType;
+          modeColor = (st === SEG_LONG_STRAIGHT || st === SEG_MED_STRAIGHT) ? '#10b981' : '#f59e0b';
+        }
+        this.trail.push({ x: this.x, y: this.y, color: modeColor, slip: this.forces.isSlipping });
+        if (this.trail.length > 900) this.trail.shift();
+
+        if (this.forces.isSlipping) {
+          const rx = Math.sin(this.heading), ry = -Math.cos(this.heading);
+          const halfB = (this.cfg.wheelbaseMm / 1000) * 0.5;
+          this.skidMarks.push({
+            lx: this.x - rx * halfB, ly: this.y - ry * halfB,
+            rx: this.x + rx * halfB, ry: this.y + ry * halfB
+          });
+          if (this.skidMarks.length > 400) this.skidMarks.shift();
+        }
+
+        this.errHistory.push(this.currentError);
+        this.pidHistory.push(this.lastPidOutput / 15);
+        this.spdHistory.push(Math.hypot(this.vx, this.vy));
+        this.gripHistory.push(this.forces.gripRatio * 100);
+        if (this.errHistory.length > 160) {
+          this.errHistory.shift();
+          this.pidHistory.shift();
+          this.spdHistory.shift();
+          this.gripHistory.shift();
+        }
+      }
+    }
+  }
+
+  // Run complete automated 2-Run + Full Reset + Re-Run verification headlessly
+  function runFullVerificationCycle(cfgOverride, trackKey = 'classic') {
+    const track = buildTrackFromDef(PRESET_TRACKS[trackKey] || PRESET_TRACKS.classic);
+    const sim = new RobotraceSimulation(cfgOverride, track);
+
+    function runUntilDone(maxSec) {
+      const maxSteps = Math.round(maxSec / CONTROL_DT);
+      for (let i = 0; i < maxSteps; i++) {
+        sim.stepOnce();
+        if (sim.phase === 'FINISHED') return true;
+      }
+      return false;
+    }
+
+    // --- CYCLE 1 ---
+    sim.startRun1(false);
+    const c1r1Ok = runUntilDone(30);
+    const c1r1Time = sim.lastRun1TimeS;
+    const c1Segs = sim.segments.length;
+    const c1Cross1 = sim.crossDetectedCount;
+    const c1Off1 = sim.offTrackCount;
+
+    sim.startRun2();
+    const c1r2Ok = runUntilDone(25);
+    const c1r2Time = sim.lastRun2TimeS;
+    const c1Off2 = sim.offTrackCount;
+    const c1Failsafe = sim.failsafeActive;
+    const c1MaxSpd = sim.maxSpeedReached;
+
+    // --- FULL RESET & CYCLE 2 ---
+    sim.fullReset();
+    const resetClean = (sim.segments.length === 0 && !sim.mapReady && sim.lastRun1TimeS === null);
+
+    sim.startRun1(false);
+    const c2r1Ok = runUntilDone(30);
+    const c2r1Time = sim.lastRun1TimeS;
+    const c2Segs = sim.segments.length;
+    const c2Off1 = sim.offTrackCount;
+
+    sim.startRun2();
+    const c2r2Ok = runUntilDone(25);
+    const c2r2Time = sim.lastRun2TimeS;
+    const c2Off2 = sim.offTrackCount;
+    const c2Failsafe = sim.failsafeActive;
+
+    const deterministicMatch = (c1Segs === c2Segs) &&
+      Math.abs((c1r1Time || 0) - (c2r1Time || 0)) < 0.005 &&
+      Math.abs((c1r2Time || 0) - (c2r2Time || 0)) < 0.005;
+
+    const passed = c1r1Ok && c1r2Ok && resetClean && c2r1Ok && c2r2Ok &&
+      c1Off1 === 0 && c1Off2 === 0 && c2Off1 === 0 && c2Off2 === 0 &&
+      !c1Failsafe && !c2Failsafe && deterministicMatch &&
+      c1r2Time < c1r1Time;
+
+    return {
+      passed,
+      trackName: track.name,
+      cycle1: { r1Ok: c1r1Ok, r1Time: c1r1Time, segs: c1Segs, cross: c1Cross1, off1: c1Off1, r2Ok: c1r2Ok, r2Time: c1r2Time, off2: c1Off2, failsafe: c1Failsafe, maxSpd: c1MaxSpd },
+      resetClean,
+      cycle2: { r1Ok: c2r1Ok, r1Time: c2r1Time, segs: c2Segs, off1: c2Off1, r2Ok: c2r2Ok, r2Time: c2r2Time, off2: c2Off2, failsafe: c2Failsafe },
+      deterministicMatch,
+      segments: sim.segments.slice()
+    };
+  }
+
+  global.RobotraceCore = {
+    CONTROL_DT,
+    SEG_NAMES,
+    SEG_TIGHT_CURVE, SEG_S_CURVE, SEG_WIDE_CURVE, SEG_MED_STRAIGHT, SEG_LONG_STRAIGHT,
+    PRESET_TRACKS,
+    defaultConfig,
+    buildTrackFromDef,
+    sampleTrackReflectance,
+    RobotraceSimulation,
+    runFullVerificationCycle
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<!-- =========================================================================
+     INTERACTIVE 3D/2D RENDERER & UI CONTROLLER
+     ========================================================================= -->
+<script id="sim-ui">
+(() => {
+  const Core = window.RobotraceCore;
+  const sim = new Core.RobotraceSimulation(Core.defaultConfig(), Core.buildTrackFromDef(Core.PRESET_TRACKS.classic));
+
+  let viewMode = '3D'; // '3D' or '2D'
+  let camFollow = false;
+  let simPaused = false;
+  let simSpeedMul = 1.0;
+  let placingStartMode = false;
+  let placeDragStart = null;
+  let placeDragCurr = null;
+  let uploadedImgObj = null;
+
+  // 3D Orbital Camera
+  const cam3D = { yawDeg: -38, pitchDeg: 46, zoom: 1.05, panX: 0, panY: 0 };
+  let isDragging = false, lastDragX = 0, lastDragY = 0;
+
+  // DOM refs
+  const mainCanvas = document.getElementById('mainCanvas');
+  const ctx = mainCanvas.getContext('2d');
+  const chartErr = document.getElementById('chartErr').getContext('2d');
+  const chartDyn = document.getElementById('chartDyn').getContext('2d');
+  const logBox = document.getElementById('logBox');
+  const mapTableBody = document.getElementById('mapTableBody');
+  const sensorStrip = document.getElementById('sensorStrip');
+
+  // Build 18-Sensor LED bar UI (L-A6 + CH0..15 + R-A5)
+  const sensorFills = [];
+  function buildSensorStripUI() {
+    sensorStrip.innerHTML = '';
+    const items = [{ id: 'L', cls: 'side' }];
+    for (let i = 0; i < 16; i++) items.push({ id: String(i), cls: '' });
+    items.push({ id: 'R', cls: 'side' });
+    for (const it of items) {
+      const cell = document.createElement('div');
+      cell.className = 'sens-cell ' + it.cls;
+      cell.innerHTML = `<div class="sens-bar-bg"><div class="sens-bar-fill"></div></div><div class="sens-lbl">${it.id}</div>`;
+      sensorStrip.appendChild(cell);
+      sensorFills.push(cell.querySelector('.sens-bar-fill'));
+    }
+  }
+  buildSensorStripUI();
+
+  // Logger Hook
+  sim.onLog = (msg, level) => {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + (level || 'info');
+    div.textContent = `[${sim.simTime.toFixed(2)}s] ${msg}`;
+    logBox.appendChild(div);
+    while (logBox.children.length > 80) logBox.removeChild(logBox.firstChild);
+    logBox.scrollTop = logBox.scrollHeight;
+  };
+  sim.log('พร้อมทำงาน — กด "▶ วิ่ง 2 รอบอัตโนมัติ" เพื่อดู Map รอบ 1 + Speed รอบ 2 ได้ทันที', 'ok');
+
+  // Resize canvas sharply
+  function resizeCanvas() {
+    const rect = mainCanvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    mainCanvas.width = Math.max(300, Math.round(rect.width * dpr));
+    mainCanvas.height = Math.max(300, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  // ===========================================================================
+  // UI Bindings: Sliders, Buttons, Tabs & Track Upload
+  // ===========================================================================
+  const sliderSpecs = [
+    ['speedMap', '%', 0], ['speedTightCurve', '%', 0], ['speedWideCurve', '%', 0],
+    ['speedMedStraight', '%', 0], ['speedMaxBoost', '%', 0],
+    ['kpCurve', '', 2], ['kiCurve', '', 2], ['kdCurve', '', 2],
+    ['kpStraight', '', 2], ['kiStraight', '', 2], ['kdStraight', '', 2],
+    ['brakeReversePower', '%', 0], ['brakePulseTightMs', ' ms', 0], ['fanRunPwm', '', 0],
+    ['muTire', '', 2], ['rollingCrr', '', 3], ['viscousDrag', '', 2],
+    ['fanMaxDownforceG', ' gf', 0], ['aeroCl', '', 2],
+    ['windSpeedMs', ' m/s', 1], ['windAngleDeg', '°', 0], ['windGust', '%', 0], ['aeroCd', '', 2],
+    ['motorRpm', ' RPM', 0], ['wheelDiamMm', ' mm', 0], ['massGrams', ' g', 0],
+    ['sensorOverhangMm', ' mm', 0], ['sensorNoise', '%', 1]
+  ];
+  for (const [key, unit, dec] of sliderSpecs) {
+    const el = document.getElementById('in_' + key);
+    const out = document.getElementById('v_' + key);
+    if (!el || !out) continue;
+    const sync = () => {
+      const val = parseFloat(el.value);
+      sim.cfg[key] = val;
+      if (key === 'sensorOverhangMm') sim.cfg.sideSensorFwdMm = val;
+      out.textContent = val.toFixed(dec) + unit;
+    };
+    el.addEventListener('input', sync);
+    sync();
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active-tab'));
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active-tab');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Playback buttons
+  document.getElementById('btnAuto2Run').addEventListener('click', () => { simPaused = false; sim.startRun1(true); updateMapTable(); });
+  document.getElementById('btnRun1').addEventListener('click', () => { simPaused = false; sim.startRun1(false); updateMapTable(); });
+  document.getElementById('btnRun2').addEventListener('click', () => { simPaused = false; sim.startRun2(); });
+  document.getElementById('btnPause').addEventListener('click', () => {
+    simPaused = !simPaused;
+    document.getElementById('btnPause').textContent = simPaused ? '▶ เล่นต่อ' : '⏸ หยุดชั่วคราว';
+  });
+  document.getElementById('btnResetRobot').addEventListener('click', () => {
+    simPaused = false;
+    sim.resetRobotState();
+    sim.log('รีเซ็ตตำแหน่งหุ่นยนต์ (ยังคงเก็บข้อมูลแมพรอบ 1 ไว้)', 'info');
+  });
+  document.getElementById('btnFullReset').addEventListener('click', () => {
+    simPaused = false;
+    sim.fullReset();
+    updateMapTable();
+  });
+  document.getElementById('btnClearLog').addEventListener('click', () => { logBox.innerHTML = ''; });
+
+  document.getElementById('selSimSpeed').addEventListener('change', e => {
+    simSpeedMul = parseFloat(e.target.value) || 1.0;
+  });
+
+  document.getElementById('selTrack').addEventListener('change', e => {
+    const key = e.target.value;
+    if (Core.PRESET_TRACKS[key]) {
+      uploadedImgObj = null;
+      sim.setTrack(Core.buildTrackFromDef(Core.PRESET_TRACKS[key]));
+      updateMapTable();
+      sim.log(`โหลดสนาม: ${sim.track.name}`, 'info');
+    }
+  });
+
+  // View toggles
+  const btnView3D = document.getElementById('btnView3D');
+  const btnView2D = document.getElementById('btnView2D');
+  btnView3D.addEventListener('click', () => {
+    viewMode = '3D';
+    placingStartMode = false;
+    btnView3D.classList.add('active-tab');
+    btnView2D.classList.remove('active-tab');
+    document.getElementById('btnPlaceStart').classList.remove('active-tab');
+  });
+  btnView2D.addEventListener('click', () => {
+    viewMode = '2D';
+    btnView2D.classList.add('active-tab');
+    btnView3D.classList.remove('active-tab');
+  });
+  document.getElementById('btnCamFollow').addEventListener('click', (e) => {
+    camFollow = !camFollow;
+    e.currentTarget.textContent = camFollow ? '🎥 กล้องตามหุ่น: เปิด' : '🎥 กล้องตามหุ่น: ปิด';
+    e.currentTarget.classList.toggle('active-tab', camFollow);
+  });
+
+  function togglePlaceStart() {
+    viewMode = '2D';
+    btnView2D.classList.add('active-tab');
+    btnView3D.classList.remove('active-tab');
+    placingStartMode = !placingStartMode;
+    document.getElementById('btnPlaceStart').classList.toggle('active-tab', placingStartMode);
+    if (placingStartMode) {
+      sim.log('โหมดวางจุดปล่อยตัว: คลิกลากบนสนาม 2D เพื่อกำหนดตำแหน่งและทิศหัวหุ่น', 'warn');
+    }
+  }
+  document.getElementById('btnPlaceStart').addEventListener('click', togglePlaceStart);
+  document.getElementById('btnSetStartImg').addEventListener('click', togglePlaceStart);
+
+  // Self-Verify (Map -> Speed -> Full Reset -> Re-Run)
+  document.getElementById('btnSelfVerify').addEventListener('click', () => {
+    const key = document.getElementById('selTrack').value || 'classic';
+    const res = Core.runFullVerificationCycle(sim.cfg, key);
+    const out = document.getElementById('verifySummary');
+    if (res.passed) {
+      out.style.color = '#34d399';
+      out.innerHTML =
+        `✅ PASS! Cycle 1: Map=${res.cycle1.r1Time.toFixed(3)}s (${res.cycle1.segs} segs, Cross=${res.cycle1.cross}) → Speed=${res.cycle1.r2Time.toFixed(3)}s (Off=0)<br/>` +
+        `🔄 After Reset → Cycle 2: Map=${res.cycle2.r1Time.toFixed(3)}s → Speed=${res.cycle2.r2Time.toFixed(3)}s (Match 100%!)`;
+      sim.log(`✅ Self-Verify PASS! R1=${res.cycle1.r1Time.toFixed(2)}s -> R2=${res.cycle1.r2Time.toFixed(2)}s | Reset Re-Run ตรงกัน 100%`, 'ok');
+    } else {
+      out.style.color = '#f87171';
+      out.innerHTML =
+        `❌ CHECK NEEDED: C1(R1=${res.cycle1.r1Time}, Off=${res.cycle1.off1} | R2=${res.cycle1.r2Time}, Off=${res.cycle1.off2}, FS=${res.cycle1.failsafe}) | Reset=${res.resetClean} | Match=${res.deterministicMatch}`;
+      sim.log('❌ Self-Verify พบข้อผิดพลาด (ลองปรับลดความเร็วหรือเพิ่มแรงกดพัดลม)', 'err');
+    }
+  });
+
+  // Track File Upload (.json or Image .png/.jpg)
+  const fileInput = document.getElementById('fileTrackUpload');
+  document.getElementById('btnTriggerUpload').addEventListener('click', () => fileInput.click());
+
+  function buildImageTrack(img) {
+    uploadedImgObj = img;
+    const widthM = parseFloat(document.getElementById('in_imgWidthM').value) || 3.6;
+    const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+    const heightM = widthM * aspect;
+
+    const maxPx = 1200;
+    const scale = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(64, Math.round(img.naturalWidth * scale));
+    const h = Math.max(64, Math.round(img.naturalHeight * scale));
+
+    const off = document.createElement('canvas');
+    off.width = w; off.height = h;
+    const octx = off.getContext('2d');
+    octx.drawImage(img, 0, 0, w, h);
+    const imgData = octx.getImageData(0, 0, w, h).data;
+
+    const track = {
+      mode: 'image',
+      name: 'Uploaded Image Track',
+      lineWidth: 0.019,
+      widthM,
+      heightM,
+      totalLen: 0,
+      pts: [],
+      leftMarkers: [],
+      rightMarkers: [],
+      startMarker: null,
+      goalMarker: null,
+      spawnPose: { x: 0, y: 0, h: 0 },
+      segs: [],
+      cellSize: 0.08,
+      grid: new Map(),
+      imageData: imgData,
+      imageW: w,
+      imageH: h,
+      invertImage: document.getElementById('chkInvertImg').checked,
+      imgCanvas: off
+    };
+    sim.setTrack(track);
+    updateMapTable();
+    sim.log(`อัปโหลดภาพสนามสำเร็จ (${w}×${h}px, ${widthM.toFixed(1)}×${heightM.toFixed(1)}m) — ใช้ปุ่ม 📍 วางจุดปล่อยตัวบน 2D ได้เลย`, 'ok');
+  }
+
+  document.getElementById('in_imgWidthM').addEventListener('input', e => {
+    document.getElementById('v_imgWidthM').textContent = parseFloat(e.target.value).toFixed(1) + ' m';
+    if (uploadedImgObj) buildImageTrack(uploadedImgObj);
+  });
+  document.getElementById('chkInvertImg').addEventListener('change', () => {
+    if (sim.track.mode === 'image') {
+      sim.track.invertImage = document.getElementById('chkInvertImg').checked;
+      sim.sampleAllSensors();
+    }
+  });
+
+  fileInput.addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.json')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const def = JSON.parse(reader.result);
+          if (!def.segments || !Array.isArray(def.segments)) throw new Error('Missing segments[]');
+          uploadedImgObj = null;
+          const trk = Core.buildTrackFromDef(def);
+          sim.setTrack(trk);
+          updateMapTable();
+          sim.log(`อัปโหลดสนาม JSON สำเร็จ: ${trk.name} (${trk.totalLen.toFixed(2)}m)`, 'ok');
+        } catch (err) {
+          sim.log(`ไฟล์ JSON ไม่ถูกต้อง: ${err.message}`, 'err');
+        }
+      };
+      reader.readAsText(file);
+    } else {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { buildImageTrack(img); URL.revokeObjectURL(url); };
+      img.onerror = () => { sim.log('ไม่สามารถอ่านไฟล์รูปภาพสนามได้', 'err'); URL.revokeObjectURL(url); };
+      img.src = url;
+    }
+    fileInput.value = '';
+  });
+
+  // Export Current Track as JSON
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    if (sim.track.mode !== 'parametric' || !sim.track.def) {
+      sim.log('Export JSON รองรับเฉพาะสนามแบบพารามิเตอร์', 'warn');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(sim.track.def, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'robotrace_track.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  // Mouse interaction (3D Orbit + 2D Start Placement)
+  function screenToWorld2D(sx, sy) {
+    const w = mainCanvas.clientWidth, h = mainCanvas.clientHeight;
+    const scale = Math.min((w - 50) / sim.track.widthM, (h - 50) / sim.track.heightM);
+    const cx = w * 0.5, cy = h * 0.5;
+    return { x: (sx - cx) / scale, y: -(sy - cy) / scale };
+  }
+
+  mainCanvas.addEventListener('pointerdown', e => {
+    const rect = mainCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    if (viewMode === '2D' && placingStartMode) {
+      placeDragStart = screenToWorld2D(sx, sy);
+      placeDragCurr = placeDragStart;
+      return;
+    }
+    isDragging = true;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
+  });
+  window.addEventListener('pointermove', e => {
+    if (viewMode === '2D' && placingStartMode && placeDragStart) {
+      const rect = mainCanvas.getBoundingClientRect();
+      placeDragCurr = screenToWorld2D(e.clientX - rect.left, e.clientY - rect.top);
+      return;
+    }
+    if (!isDragging || viewMode !== '3D') return;
+    const dx = e.clientX - lastDragX;
+    const dy = e.clientY - lastDragY;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
+    cam3D.yawDeg = (cam3D.yawDeg + dx * 0.45) % 360;
+    cam3D.pitchDeg = Math.max(14, Math.min(86, cam3D.pitchDeg + dy * 0.35));
+  });
+  window.addEventListener('pointerup', () => {
+    if (viewMode === '2D' && placingStartMode && placeDragStart && placeDragCurr) {
+      const dx = placeDragCurr.x - placeDragStart.x;
+      const dy = placeDragCurr.y - placeDragStart.y;
+      const heading = Math.hypot(dx, dy) > 0.03 ? Math.atan2(dy, dx) : 0;
+      sim.track.spawnPose = { x: placeDragStart.x, y: placeDragStart.y, h: heading };
+      sim.resetRobotState();
+      placingStartMode = false;
+      document.getElementById('btnPlaceStart').classList.remove('active-tab');
+      sim.log(`ตั้งจุดปล่อยตัวใหม่: (${placeDragStart.x.toFixed(2)}, ${placeDragStart.y.toFixed(2)}) มุม ${(heading * 180 / Math.PI).toFixed(0)}°`, 'ok');
+    }
+    placeDragStart = null;
+    placeDragCurr = null;
+    isDragging = false;
+  });
+  mainCanvas.addEventListener('wheel', e => {
+    if (viewMode !== '3D') return;
+    e.preventDefault();
+    cam3D.zoom = Math.max(0.45, Math.min(3.5, cam3D.zoom * (e.deltaY > 0 ? 0.92 : 1.09)));
+  }, { passive: false });
+
+  // ===========================================================================
+  // 3D Projection Math (360° Rotatable Perspective Camera)
+  // ===========================================================================
+  function makeProjector(w, h) {
+    const yaw = (cam3D.yawDeg * Math.PI) / 180;
+    const pitch = (cam3D.pitchDeg * Math.PI) / 180;
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+    const focusX = camFollow ? sim.x : 0;
+    const focusY = camFollow ? sim.y : 0;
+    const baseDist = Math.max(sim.track.widthM, sim.track.heightM) * 1.15;
+    const camDist = (camFollow ? 1.15 : baseDist) / cam3D.zoom;
+    const focal = Math.min(w, h) * 0.92;
+
+    return function proj(wx, wy, wz = 0) {
+      const rx = wx - focusX;
+      const ry = wy - focusY;
+      // Rotate around Z (yaw)
+      const x1 = rx * cosY - ry * sinY;
+      const y1 = rx * sinY + ry * cosY;
+      // Tilt by pitch (camera looks down from +Z toward origin)
+      const cx = x1;
+      const cy = y1 * sinP - wz * cosP;
+      const cz = camDist - (y1 * cosP + wz * sinP);
+      const depth = Math.max(0.12, cz);
+      const k = focal / depth;
+      return { sx: w * 0.5 + cx * k, sy: h * 0.5 - cy * k, depth, scale: k };
+    };
+  }
+
+  function drawPoly3D(proj, pts3, fill, stroke, lw = 1) {
+    const ps = pts3.map(p => proj(p[0], p[1], p[2]));
+    ctx.beginPath();
+    ctx.moveTo(ps[0].sx, ps[0].sy);
+    for (let i = 1; i < ps.length; i++) ctx.lineTo(ps[i].sx, ps[i].sy);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    let avgD = 0;
+    for (const p of ps) avgD += p.depth;
+    return avgD / ps.length;
+  }
+
+  // Draw uploaded image onto 3D floor using affine-mapped triangles
+  function drawTexturedFloor3D(proj, imgCanvas, halfW, halfH) {
+    const cols = 10, rows = 8;
+    const iw = imgCanvas.width, ih = imgCanvas.height;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const u0 = c / cols, u1 = (c + 1) / cols;
+        const v0 = r / rows, v1 = (r + 1) / rows;
+        const x0 = (u0 - 0.5) * 2 * halfW, x1 = (u1 - 0.5) * 2 * halfW;
+        const y0 = (0.5 - v0) * 2 * halfH, y1 = (0.5 - v1) * 2 * halfH;
+        const p00 = proj(x0, y0, 0.001), p10 = proj(x1, y0, 0.001);
+        const p01 = proj(x0, y1, 0.001), p11 = proj(x1, y1, 0.001);
+
+        const drawTri = (pa, pb, pc, ua, va, ub, vb, uc, vc) => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy); ctx.lineTo(pc.sx, pc.sy);
+          ctx.closePath(); ctx.clip();
+          const sx0 = ua * iw, sy0 = va * ih;
+          const sx1 = ub * iw, sy1 = vb * ih;
+          const sx2 = uc * iw, sy2 = vc * ih;
+          const det = (sx1 - sx0) * (sy2 - sy0) - (sx2 - sx0) * (sy1 - sy0);
+          if (Math.abs(det) > 1e-4) {
+            const m11 = ((pb.sx - pa.sx) * (sy2 - sy0) - (pc.sx - pa.sx) * (sy1 - sy0)) / det;
+            const m12 = ((pc.sx - pa.sx) * (sx1 - sx0) - (pb.sx - pa.sx) * (sx2 - sx0)) / det;
+            const m21 = ((pb.sy - pa.sy) * (sy2 - sy0) - (pc.sy - pa.sy) * (sy1 - sy0)) / det;
+            const m22 = ((pc.sy - pa.sy) * (sx1 - sx0) - (pb.sy - pa.sy) * (sx2 - sx0)) / det;
+            const dx = pa.sx - m11 * sx0 - m12 * sy0;
+            const dy = pa.sy - m21 * sx0 - m22 * sy0;
+            ctx.transform(m11, m21, m12, m22, dx, dy);
+            ctx.drawImage(imgCanvas, 0, 0);
+          }
+          ctx.restore();
+        };
+        drawTri(p00, p10, p11, u0, v0, u1, v0, u1, v1);
+        drawTri(p00, p11, p01, u0, v0, u1, v1, u0, v1);
+      }
+    }
+  }
+
+  // ===========================================================================
+  // Render 3D Scene
+  // ===========================================================================
+  function render3D(w, h) {
+    const grd = ctx.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#050914');
+    grd.addColorStop(1, '#0c1528');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, w, h);
+
+    const proj = makeProjector(w, h);
+    const hw = sim.track.widthM * 0.5;
+    const hh = sim.track.heightM * 0.5;
+    const slabH = 0.055;
+
+    // 1. 3D Arena Table Slab & Sides (painter-sorted sides)
+    const sides = [
+      [[-hw, -hh, 0], [hw, -hh, 0], [hw, -hh, -slabH], [-hw, -hh, -slabH]],
+      [[hw, -hh, 0], [hw, hh, 0], [hw, hh, -slabH], [hw, -hh, -slabH]],
+      [[hw, hh, 0], [-hw, hh, 0], [-hw, hh, -slabH], [hw, hh, -slabH]],
+      [[-hw, hh, 0], [-hw, -hh, 0], [-hw, -hh, -slabH], [-hw, hh, -slabH]]
+    ].map(face => {
+      const c = face.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4, a[2] + p[2] / 4], [0, 0, 0]);
+      return { face, d: proj(c[0], c[1], c[2]).depth };
+    }).sort((a, b) => b.d - a.d);
+
+    for (const s of sides) drawPoly3D(proj, s.face, '#1e293b', '#334155', 1);
+
+    // Top Matte-Black Japanese Robotrace Surface
+    drawPoly3D(proj, [[-hw, -hh, 0], [hw, -hh, 0], [hw, hh, 0], [-hw, hh, 0]], '#0b0e14', '#475569', 1.5);
+
+    // Subtle 20 cm reference grid on black table
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+    ctx.lineWidth = 1;
+    for (let gx = -Math.floor(hw / 0.2) * 0.2; gx <= hw; gx += 0.2) {
+      const a = proj(gx, -hh, 0.0005), b = proj(gx, hh, 0.0005);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+    for (let gy = -Math.floor(hh / 0.2) * 0.2; gy <= hh; gy += 0.2) {
+      const a = proj(-hw, gy, 0.0005), b = proj(hw, gy, 0.0005);
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    }
+
+    // 2. Track Surface (Uploaded Image OR Parametric White Line + All Japan Markers)
+    if (sim.track.mode === 'image' && sim.track.imgCanvas) {
+      drawTexturedFloor3D(proj, sim.track.imgCanvas, hw, hh);
+    } else {
+      // White Course Tape (19 mm)
+      const pts = sim.track.pts;
+      if (pts.length > 1) {
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = proj(pts[i].x, pts[i].y, 0.001);
+          const b = proj(pts[i + 1].x, pts[i + 1].y, 0.001);
+          ctx.lineWidth = Math.max(1.8, sim.track.lineWidth * a.scale);
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+
+      // All Japan Left Curve Markers & Right Start/Goal Markers
+      const showTags = document.getElementById('chkShowTags').checked;
+      for (const s of sim.track.segs) {
+        if (s.kind === 'leftMarker' || s.kind === 'rightMarker') {
+          const a = proj(s.x1, s.y1, 0.0015);
+          const b = proj(s.x2, s.y2, 0.0015);
+          ctx.strokeStyle = s.kind === 'rightMarker' ? '#fde047' : '#e2e8f0';
+          ctx.lineWidth = Math.max(2, s.halfW * 2 * a.scale);
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+
+      // 3D Start/Goal Official Timing Gate Arch (40 cm wide x 25 cm tall)
+      if (sim.track.startMarker) {
+        const m = sim.track.startMarker;
+        const lx = -Math.sin(m.h), ly = Math.cos(m.h);
+        const pL0 = [m.x + lx * 0.20, m.y + ly * 0.20, 0];
+        const pL1 = [m.x + lx * 0.20, m.y + ly * 0.20, 0.24];
+        const pR0 = [m.x - lx * 0.20, m.y - ly * 0.20, 0];
+        const pR1 = [m.x - lx * 0.20, m.y - ly * 0.20, 0.24];
+        const aL0 = proj(...pL0), aL1 = proj(...pL1), aR0 = proj(...pR0), aR1 = proj(...pR1);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(aL0.sx, aL0.sy); ctx.lineTo(aL1.sx, aL1.sy);
+        ctx.lineTo(aR1.sx, aR1.sy); ctx.lineTo(aR0.sx, aR0.sy);
+        ctx.stroke();
+        if (showTags) {
+          const mid = proj(m.x, m.y, 0.27);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 11px Consolas';
+          ctx.textAlign = 'center';
+          ctx.fillText('START GATE (R-TAG)', mid.sx, mid.sy);
+        }
+      }
+      if (sim.track.goalMarker && showTags) {
+        const g = sim.track.goalMarker;
+        const pg = proj(g.x + Math.sin(g.h) * 0.13, g.y - Math.cos(g.h) * 0.13, 0.04);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 10px Consolas';
+        ctx.textAlign = 'center';
+        ctx.fillText('GOAL (R-TAG)', pg.sx, pg.sy);
+      }
+    }
+
+    // 3. Speed Trail & Tire Skid Marks
+    if (document.getElementById('chkShowTrail').checked) {
+      if (sim.skidMarks.length > 1) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.55)';
+        for (const sk of sim.skidMarks) {
+          const pl = proj(sk.lx, sk.ly, 0.002), pr = proj(sk.rx, sk.ry, 0.002);
+          ctx.fillRect(pl.sx - 1.5, pl.sy - 1.5, 3, 3);
+          ctx.fillRect(pr.sx - 1.5, pr.sy - 1.5, 3, 3);
+        }
+      }
+      if (sim.trail.length > 1) {
+        for (let i = 1; i < sim.trail.length; i++) {
+          const t0 = sim.trail[i - 1], t1 = sim.trail[i];
+          const p0 = proj(t0.x, t0.y, 0.003), p1 = proj(t1.x, t1.y, 0.003);
+          ctx.strokeStyle = t1.color;
+          ctx.globalAlpha = 0.25 + 0.65 * (i / sim.trail.length);
+          ctx.lineWidth = t1.slip ? 3 : 2;
+          ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // 4. 3D Robot Model (SPACE-S 18CH + 2000 RPM Wheels + Suction Fan Shroud)
+    renderRobot3D(proj);
+
+    // 5. Animated 3D Wind Streaks
+    if (document.getElementById('chkShowVectors').checked && sim.cfg.windSpeedMs > 0.2) {
+      const wRad = (sim.cfg.windAngleDeg * Math.PI) / 180;
+      const wx = Math.cos(wRad), wy = Math.sin(wRad);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 16; i++) {
+        const phase = ((sim.simTime * sim.cfg.windSpeedMs * 0.45 + i * 0.27) % 1);
+        const bx = ((i * 0.37) % 1 - 0.5) * sim.track.widthM * 0.9;
+        const by = ((i * 0.61) % 1 - 0.5) * sim.track.heightM * 0.9;
+        const sx = bx + (phase - 0.5) * wx * 0.7;
+        const sy = by + (phase - 0.5) * wy * 0.7;
+        const p0 = proj(sx, sy, 0.10);
+        const p1 = proj(sx + wx * 0.22, sy + wy * 0.22, 0.10);
+        ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+      }
+    }
+  }
+
+  function renderRobot3D(proj) {
+    const cosH = Math.cos(sim.heading), sinH = Math.sin(sim.heading);
+    const localToWorld = (lx, ly, lz) => [
+      sim.x + lx * cosH - ly * sinH,
+      sim.y + lx * sinH + ly * cosH,
+      lz
+    ];
+
+    const halfB = (sim.cfg.wheelbaseMm / 1000) * 0.5;
+    const rW = (sim.cfg.wheelDiamMm / 1000) * 0.5;
+    const overM = sim.cfg.sensorOverhangMm / 1000;
+
+    // 1. Carbon Chassis Deck (lower & upper)
+    const deckPts = [
+      localToWorld(-0.048, -halfB * 0.85, 0.010),
+      localToWorld(0.032, -halfB * 0.78, 0.010),
+      localToWorld(overM - 0.008, -0.022, 0.010),
+      localToWorld(overM - 0.008, 0.022, 0.010),
+      localToWorld(0.032, halfB * 0.78, 0.010),
+      localToWorld(-0.048, halfB * 0.85, 0.010)
+    ];
+    drawPoly3D(proj, deckPts, '#111827', sim.isOffTrack ? '#ef4444' : '#38bdf8', 1.4);
+
+    // 2. Front 16CH UNK_LINE Curved/Straight Sensor Bar + 16 Live IR LEDs
+    const barHalfW = (NUM_FRONT * sim.cfg.sensorPitchMm / 1000) * 0.5 + 0.005;
+    const barPoly = [
+      localToWorld(overM - 0.009, -barHalfW, 0.007),
+      localToWorld(overM + 0.009, -barHalfW, 0.007),
+      localToWorld(overM + 0.009, barHalfW, 0.007),
+      localToWorld(overM - 0.009, barHalfW, 0.007)
+    ];
+    drawPoly3D(proj, barPoly, '#0f172a', '#64748b', 1);
+
+    for (let i = 0; i < sim.frontPts.length; i++) {
+      const pt = sim.frontPts[i];
+      const p = proj(pt.x, pt.y, 0.009);
+      const on = sim.normFront[i] >= 450;
+      ctx.fillStyle = on ? '#38bdf8' : '#1e293b';
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, Math.max(1.5, 0.0028 * p.scale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. 2 External Side Marker Pods (L=A6, R=A5)
+    for (let s = 0; s < 2; s++) {
+      const sp = sim.sidePts[s];
+      const p = proj(sp.x, sp.y, 0.009);
+      const pRoot = proj(...localToWorld(sim.cfg.sideSensorFwdMm / 1000, 0, 0.010));
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(pRoot.sx, pRoot.sy); ctx.lineTo(p.sx, p.sy); ctx.stroke();
+
+      ctx.fillStyle = sim.sideOnWhite[s] ? '#fbbf24' : '#334155';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, Math.max(2.6, 0.005 * p.scale), 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+
+    // 4. Left & Right 2,000 RPM Wheels (3D Tire Blocks)
+    for (const side of [-1, 1]) {
+      const wy0 = side * (halfB - 0.008);
+      const wy1 = side * (halfB + 0.008);
+      const topWheel = [
+        localToWorld(-rW, wy0, rW * 2),
+        localToWorld(rW, wy0, rW * 2),
+        localToWorld(rW, wy1, rW * 2),
+        localToWorld(-rW, wy1, rW * 2)
+      ];
+      const sideWheel = [
+        localToWorld(-rW, wy1, 0.001),
+        localToWorld(rW, wy1, 0.001),
+        localToWorld(rW, wy1, rW * 2),
+        localToWorld(-rW, wy1, rW * 2)
+      ];
+      drawPoly3D(proj, sideWheel, '#0f172a', '#64748b', 1);
+      drawPoly3D(proj, topWheel, '#1e293b', '#94a3b8', 1);
+    }
+
+    // 5. SPACE-S PCB Board (Blue/Cyan Microcontroller Deck)
+    const pcbTop = [
+      localToWorld(-0.036, -0.028, 0.024),
+      localToWorld(0.020, -0.028, 0.024),
+      localToWorld(0.020, 0.028, 0.024),
+      localToWorld(-0.036, 0.028, 0.024)
+    ];
+    drawPoly3D(proj, pcbTop, '#0369a1', '#7dd3fc', 1.2);
+
+    // 6. Suction Fan Shroud + Spinning Blades + Downforce Glow Ring
+    const fanCenter = proj(...localToWorld(0.025, 0, 0.030));
+    const fanR = Math.max(4, 0.019 * fanCenter.scale);
+    ctx.fillStyle = '#090d16';
+    ctx.strokeStyle = sim.activeFanPwm > 10 ? '#a78bfa' : '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(fanCenter.sx, fanCenter.sy, fanR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Spinning blades
+    ctx.strokeStyle = sim.activeFanPwm > 10 ? '#c4b5fd' : '#64748b';
+    ctx.lineWidth = 1.6;
+    for (let b = 0; b < 5; b++) {
+      const ang = sim.fanAngle + (b * Math.PI * 2) / 5;
+      ctx.beginPath();
+      ctx.moveTo(fanCenter.sx, fanCenter.sy);
+      ctx.lineTo(fanCenter.sx + Math.cos(ang) * fanR * 0.85, fanCenter.sy + Math.sin(ang) * fanR * 0.85);
+      ctx.stroke();
+    }
+
+    // Active Brake red rear LED glow
+    if (sim.isBrakingNow) {
+      const tail = proj(...localToWorld(-0.050, 0, 0.020));
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.beginPath(); ctx.arc(tail.sx, tail.sy, Math.max(4, 0.012 * tail.scale), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // ===========================================================================
+  // Render 2D Engineering CAD View (with Force & Wind Vectors)
+  // ===========================================================================
+  function render2D(w, h) {
+    ctx.fillStyle = '#070a11';
+    ctx.fillRect(0, 0, w, h);
+
+    const scale = Math.min((w - 50) / sim.track.widthM, (h - 50) / sim.track.heightM);
+    const cx = w * 0.5, cy = h * 0.5;
+    const w2s = (wx, wy) => ({ sx: cx + wx * scale, sy: cy - wy * scale });
+
+    // Arena background
+    const tl = w2s(-sim.track.widthM * 0.5, sim.track.heightM * 0.5);
+    ctx.fillStyle = '#0c1018';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.fillRect(tl.sx, tl.sy, sim.track.widthM * scale, sim.track.heightM * scale);
+    ctx.strokeRect(tl.sx, tl.sy, sim.track.widthM * scale, sim.track.heightM * scale);
+
+    // Track Surface
+    if (sim.track.mode === 'image' && sim.track.imgCanvas) {
+      ctx.drawImage(sim.track.imgCanvas, tl.sx, tl.sy, sim.track.widthM * scale, sim.track.heightM * scale);
+    } else {
+      // White Course Tape
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(2, sim.track.lineWidth * scale);
+      ctx.beginPath();
+      for (let i = 0; i < sim.track.pts.length; i++) {
+        const p = w2s(sim.track.pts[i].x, sim.track.pts[i].y);
+        if (i === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+
+      // Side Markers
+      for (const s of sim.track.segs) {
+        if (s.kind === 'leftMarker' || s.kind === 'rightMarker') {
+          const a = w2s(s.x1, s.y1), b = w2s(s.x2, s.y2);
+          ctx.strokeStyle = s.kind === 'rightMarker' ? '#fde047' : '#e2e8f0';
+          ctx.lineWidth = Math.max(2.5, s.halfW * 2 * scale);
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+
+      if (document.getElementById('chkShowTags').checked) {
+        ctx.font = 'bold 10px Consolas';
+        ctx.textAlign = 'center';
+        sim.track.leftMarkers.forEach((m, idx) => {
+          const p = w2s(m.x - Math.sin(m.h) * 0.13, m.y + Math.cos(m.h) * 0.13);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText('L' + idx, p.sx, p.sy);
+        });
+        for (const m of sim.track.rightMarkers) {
+          const p = w2s(m.x + Math.sin(m.h) * 0.14, m.y - Math.cos(m.h) * 0.14);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(m.label, p.sx, p.sy);
+        }
+      }
+    }
+
+    // Trail & Skid marks
+    if (document.getElementById('chkShowTrail').checked) {
+      for (const sk of sim.skidMarks) {
+        const pl = w2s(sk.lx, sk.ly), pr = w2s(sk.rx, sk.ry);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.5)';
+        ctx.fillRect(pl.sx - 1.5, pl.sy - 1.5, 3, 3);
+        ctx.fillRect(pr.sx - 1.5, pr.sy - 1.5, 3, 3);
+      }
+      for (let i = 1; i < sim.trail.length; i++) {
+        const p0 = w2s(sim.trail[i - 1].x, sim.trail[i - 1].y);
+        const p1 = w2s(sim.trail[i].x, sim.trail[i].y);
+        ctx.strokeStyle = sim.trail[i].color;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
+      }
+    }
+
+    // Robot 2D footprint
+    const rp = w2s(sim.x, sim.y);
+    ctx.save();
+    ctx.translate(rp.sx, rp.sy);
+    ctx.rotate(-sim.heading);
+    const bPx = (sim.cfg.wheelbaseMm / 1000) * scale;
+    const oPx = (sim.cfg.sensorOverhangMm / 1000) * scale;
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = sim.isOffTrack ? '#ef4444' : '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-0.045 * scale, -bPx * 0.45, 0.08 * scale, bPx * 0.9);
+    ctx.strokeRect(-0.045 * scale, -bPx * 0.45, 0.08 * scale, bPx * 0.9);
+
+    // Suction fan indicator
+    ctx.fillStyle = sim.activeFanPwm > 10 ? 'rgba(167, 139, 250, 0.35)' : 'rgba(100, 116, 139, 0.2)';
+    ctx.strokeStyle = '#a78bfa';
+    ctx.beginPath(); ctx.arc(0.022 * scale, 0, 0.018 * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Nose boom
+    ctx.strokeStyle = '#38bdf8';
+    ctx.beginPath(); ctx.moveTo(0.035 * scale, 0); ctx.lineTo(oPx, 0); ctx.stroke();
+    ctx.restore();
+
+    // 18 Live Sensor Dots in 2D
+    for (let i = 0; i < sim.frontPts.length; i++) {
+      const p = w2s(sim.frontPts[i].x, sim.frontPts[i].y);
+      ctx.fillStyle = sim.normFront[i] >= 450 ? '#38bdf8' : '#334155';
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let s = 0; s < 2; s++) {
+      const p = w2s(sim.sidePts[s].x, sim.sidePts[s].y);
+      ctx.fillStyle = sim.sideOnWhite[s] ? '#fbbf24' : '#475569';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(p.sx, p.sy, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    // Physics Force Vectors in 2D (Velocity, Centrifugal, Wind)
+    if (document.getElementById('chkShowVectors').checked) {
+      // Wind compass arrow in corner
+      if (sim.cfg.windSpeedMs > 0.1) {
+        const wRad = (sim.cfg.windAngleDeg * Math.PI) / 180;
+        const ox = w - 65, oy = h - 55;
+        const len = 14 + sim.cfg.windSpeedMs * 2.5;
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(ox - Math.cos(wRad) * len * 0.5, oy + Math.sin(wRad) * len * 0.5);
+        ctx.lineTo(ox + Math.cos(wRad) * len * 0.5, oy - Math.sin(wRad) * len * 0.5);
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8'; ctx.font = '10px Consolas'; ctx.textAlign = 'center';
+        ctx.fillText(`WIND ${sim.cfg.windSpeedMs.toFixed(1)}m/s`, ox, oy + 32);
+      }
+
+      // Centrifugal lateral force vector on robot
+      if (sim.forces.centrifugalN > 0.05) {
+        const outDir = sim.heading - Math.sign(sim.omega) * Math.PI * 0.5;
+        const lenPx = Math.min(75, sim.forces.centrifugalN * 14);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(rp.sx, rp.sy);
+        ctx.lineTo(rp.sx + Math.cos(outDir) * lenPx, rp.sy - Math.sin(outDir) * lenPx);
+        ctx.stroke();
+      }
+    }
+
+    // Drag preview for Start Pose placement
+    if (placingStartMode && placeDragStart && placeDragCurr) {
+      const a = w2s(placeDragStart.x, placeDragStart.y);
+      const b = w2s(placeDragCurr.x, placeDragCurr.y);
+      ctx.strokeStyle = '#10b981'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath(); ctx.arc(a.sx, a.sy, 6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // ===========================================================================
+  // Telemetry Charts & HUD Updates
+  // ===========================================================================
+  function drawMiniChart(cctx, seriesList, minVal, maxVal, zeroLine) {
+    const W = cctx.canvas.width, H = cctx.canvas.height;
+    cctx.fillStyle = '#060a13';
+    cctx.fillRect(0, 0, W, H);
+    if (zeroLine) {
+      const zy = H - ((0 - minVal) / (maxVal - minVal)) * H;
+      cctx.strokeStyle = '#1e293b'; cctx.lineWidth = 1;
+      cctx.beginPath(); cctx.moveTo(0, zy); cctx.lineTo(W, zy); cctx.stroke();
+    }
+    for (const s of seriesList) {
+      if (s.data.length < 2) continue;
+      cctx.strokeStyle = s.color; cctx.lineWidth = 1.6;
+      cctx.beginPath();
+      for (let i = 0; i < s.data.length; i++) {
+        const px = (i / (s.data.length - 1)) * W;
+        const norm = (s.data[i] - minVal) / (maxVal - minVal);
+        const py = H - Math.max(0, Math.min(1, norm)) * H;
+        if (i === 0) cctx.moveTo(px, py); else cctx.lineTo(px, py);
+      }
+      cctx.stroke();
+    }
+  }
+
+  let lastMapSig = '';
+  function updateMapTable() {
+    const sig = `${sim.segments.length}:${sim.curSeg}:${sim.phase}:${sim.mapReady}`;
+    if (sig === lastMapSig) return;
+    lastMapSig = sig;
+    if (sim.segments.length === 0) {
+      mapTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#8ea1c2;padding:12px;">ยังไม่มีข้อมูลแมพ — กดวิ่งรอบ 1 ก่อนครับ</td></tr>';
+      return;
+    }
+    let html = '';
+    for (let i = 0; i < sim.segments.length; i++) {
+      const s = sim.segments[i];
+      const active = (sim.phase === 'RUN2_SPEED' && sim.lapStarted && sim.curSeg === i) ? ' class="active-seg"' : '';
+      const brk = s.brakeAtMs < 65000 ? `${s.brakeAtMs}ms` : '-';
+      html += `<tr${active}><td>${i}</td><td>${s.durationMs}ms</td><td>${Core.SEG_NAMES[s.segType]}</td><td>${s.targetSpeed}%</td><td>${brk}</td><td>${s.brakePulseMs}ms</td></tr>`;
+    }
+    mapTableBody.innerHTML = html;
+  }
+
+  function updateHUD() {
+    const spd = Math.hypot(sim.vx, sim.vy);
+    document.getElementById('kpiPhase').textContent = sim.phase;
+    document.getElementById('kpiRun1').textContent = sim.lastRun1TimeS ? sim.lastRun1TimeS.toFixed(3) + ' s' : '--.-- s';
+    document.getElementById('kpiRun2').textContent = sim.lastRun2TimeS ? sim.lastRun2TimeS.toFixed(3) + ' s' : '--.-- s';
+    document.getElementById('kpiSpeed').textContent = spd.toFixed(2) + ' m/s';
+    document.getElementById('kpiNormal').textContent = sim.forces.normalN.toFixed(2) + ' N';
+    const kpiOff = document.getElementById('kpiOff');
+    kpiOff.textContent = String(sim.offTrackCount);
+    kpiOff.style.color = sim.offTrackCount > 0 ? '#ef4444' : '#34d399';
+
+    const segTxt = sim.phase === 'RUN2_SPEED' ? `${sim.curSeg}/${sim.segments.length}` : `${sim.segments.length}`;
+    const cmdAvg = Math.round((sim.cmdPwmL + sim.cmdPwmR) * 0.5);
+    document.getElementById('hudState').textContent =
+      `${sim.phase} | Seg: ${segTxt} | PWM: L=${sim.cmdPwmL}% R=${sim.cmdPwmR}% (${cmdAvg}%) | Err: ${sim.currentError.toFixed(2)}${sim.isBrakingNow ? ' [ACTIVE BRAKE!]' : ''}`;
+    document.getElementById('hudForce').textContent =
+      `Grip: ${(sim.forces.gripRatio * 100).toFixed(0)}%${sim.forces.isSlipping ? ' [SLIP!]' : ''} | Fc: ${sim.forces.centrifugalN.toFixed(2)} N | Down: ${sim.forces.downforceN.toFixed(2)} N | SlipVy: ${sim.vy.toFixed(2)} m/s`;
+
+    // Physics live panel
+    document.getElementById('pWeight').textContent = sim.forces.weightN.toFixed(2) + ' N';
+    document.getElementById('pDownforce').textContent = sim.forces.downforceN.toFixed(2) + ' N';
+    document.getElementById('pMaxGrip').textContent = sim.forces.maxGripN.toFixed(2) + ' N';
+    document.getElementById('pCentrifugal').textContent = sim.forces.centrifugalN.toFixed(2) + ' N';
+    document.getElementById('pRollDrag').textContent = sim.forces.rollDragN.toFixed(2) + ' N';
+    document.getElementById('pAeroForce').textContent = sim.forces.aeroForceN.toFixed(3) + ' N';
+
+    // 18 Sensor bars
+    sensorFills[0].style.height = (sim.sideNorm[0] / 10) + '%';
+    for (let i = 0; i < 16; i++) sensorFills[i + 1].style.height = (sim.normFront[i] / 10) + '%';
+    sensorFills[17].style.height = (sim.sideNorm[1] / 10) + '%';
+    document.getElementById('lblSensorSummary').textContent =
+      `L:${sim.sideOnWhite[0] ? 1 : 0} R:${sim.sideOnWhite[1] ? 1 : 0} | Err: ${sim.currentError >= 0 ? '+' : ''}${sim.currentError.toFixed(2)} | White: ${sim.activeWhiteCount}/16`;
+
+    document.getElementById('lblErrVal').textContent = sim.currentError.toFixed(2);
+    document.getElementById('lblGripVal').textContent = (sim.forces.gripRatio * 100).toFixed(0) + '%';
+
+    drawMiniChart(chartErr, [
+      { data: sim.errHistory, color: '#38bdf8' },
+      { data: sim.pidHistory, color: '#f59e0b' }
+    ], -7.5, 7.5, true);
+    drawMiniChart(chartDyn, [
+      { data: sim.spdHistory.map(v => v * 40), color: '#10b981' },
+      { data: sim.gripHistory, color: '#ef4444' }
+    ], 0, 120, false);
+
+    updateMapTable();
+  }
+
+  // ===========================================================================
+  // Main 60 FPS Animation + Deterministic 500 Hz Physics Sub-Stepping Loop
+  // ===========================================================================
+  let lastFrameTs = performance.now();
+  let accumS = 0;
+
+  function frame(ts) {
+    const dtReal = Math.min(0.05, (ts - lastFrameTs) / 1000);
+    lastFrameTs = ts;
+
+    if (!simPaused) {
+      accumS += dtReal * simSpeedMul;
+      let subSteps = 0;
+      while (accumS >= Core.CONTROL_DT && subSteps < 120) {
+        sim.stepOnce();
+        accumS -= Core.CONTROL_DT;
+        subSteps++;
+      }
+      if (subSteps >= 120) accumS = 0;
+    }
+
+    const w = mainCanvas.clientWidth, h = mainCanvas.clientHeight;
+    if (viewMode === '3D') render3D(w, h);
+    else render2D(w, h);
+
+    updateHUD();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
