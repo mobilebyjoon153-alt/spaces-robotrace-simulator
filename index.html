@@ -1882,6 +1882,7 @@
 
   global.RobotraceCore = {
     CONTROL_DT,
+    NUM_FRONT,
     SEG_NAMES,
     SEG_TIGHT_CURVE, SEG_S_CURVE, SEG_WIDE_CURVE, SEG_MED_STRAIGHT, SEG_LONG_STRAIGHT,
     PRESET_TRACKS,
@@ -2505,7 +2506,7 @@
     drawPoly3D(proj, deckPts, '#111827', sim.isOffTrack ? '#ef4444' : '#38bdf8', 1.4);
 
     // 2. Front 16CH UNK_LINE Curved/Straight Sensor Bar + 16 Live IR LEDs
-    const barHalfW = (NUM_FRONT * sim.cfg.sensorPitchMm / 1000) * 0.5 + 0.005;
+    const barHalfW = (Core.NUM_FRONT * sim.cfg.sensorPitchMm / 1000) * 0.5 + 0.005;
     const barPoly = [
       localToWorld(overM - 0.009, -barHalfW, 0.007),
       localToWorld(overM + 0.009, -barHalfW, 0.007),
@@ -2870,6 +2871,27 @@
     updateHUD();
     requestAnimationFrame(frame);
   }
+  // Optional URL query params for direct demos (e.g. ?view=2D&demo=run2&wind=6)
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    if (qp.get('view') === '2D') btnView2D.click();
+    if (qp.get('tab')) {
+      const tb = document.querySelector(`.tab-btn[data-tab="${qp.get('tab')}"]`);
+      if (tb) tb.click();
+    }
+    if (qp.get('wind')) {
+      const wIn = document.getElementById('in_windSpeedMs');
+      if (wIn) { wIn.value = qp.get('wind'); wIn.dispatchEvent(new Event('input')); }
+    }
+    if (qp.get('demo') === 'run2') {
+      sim.startRun1(false);
+      for (let i = 0; i < 15000 && sim.phase !== 'FINISHED'; i++) sim.stepOnce();
+      sim.startRun2();
+      for (let i = 0; i < 1650 && sim.phase !== 'FINISHED'; i++) sim.stepOnce();
+      updateMapTable();
+    }
+  } catch (_) {}
+
   requestAnimationFrame(frame);
 })();
 </script>
